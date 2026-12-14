@@ -35,6 +35,13 @@ jobs:
       - name: Mypy
         run: mypy app evals
 
+      - name: Migrations match the models
+        env:
+          DATABASE_URL: sqlite:////tmp/migrations.db
+        run: |
+          alembic upgrade head
+          alembic check
+
       - name: Tests with coverage
         run: pytest --cov --cov-report=term
 
