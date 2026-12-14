@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 0
     # Behind a proxy that appends the real client to X-Forwarded-For (Cloud Run does).
     trust_forwarded_for: bool = False
+    # Apply the database migrations at startup.
+    run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
     seed_demo: bool = False
 
