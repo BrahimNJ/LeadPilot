@@ -14,6 +14,9 @@ All notable changes to LeadPilot. The format follows
 
 ### Added
 
+- Database migrations with Alembic. The app applies them at startup (`RUN_MIGRATIONS`), a
+  database created by an older version is adopted with its data, and CI fails if the models
+  and the migrations drift apart
 - An evaluation suite for the lead scoring copilot (`make eval`): 30 labelled synthetic
   contacts and 8 prompt injection cases scored by the real model, compared with the
   offline rules, with a markdown report of accuracy, stability, injection resistance,
