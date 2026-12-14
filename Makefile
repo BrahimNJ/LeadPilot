@@ -1,4 +1,4 @@
-.PHONY: install run test lint format check docker eval
+.PHONY: install run test lint format check docker eval migrate migration
 
 install:  ## Install the app and the dev tools in the active virtualenv
 	pip install -e ".[dev]"
@@ -23,6 +23,12 @@ check: lint test  ## Everything CI runs, except the container build
 
 eval:  ## Score the eval datasets with the real Claude API (billed; needs ANTHROPIC_API_KEY)
 	python -m evals.run $(ARGS)
+
+migrate:  ## Apply the database migrations to DATABASE_URL
+	alembic upgrade head
+
+migration:  ## Generate a migration from the models: make migration MSG="add a column"
+	alembic revision --autogenerate -m "$(MSG)"
 
 docker:  ## Build the image and run it in demo mode on http://localhost:8080
 	docker build -t leadpilot .
