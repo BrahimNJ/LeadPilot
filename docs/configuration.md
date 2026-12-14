@@ -13,6 +13,7 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 | `MAX_BODY_BYTES` | `1048576` | Largest request body accepted |
 | `RATE_LIMIT_PER_MINUTE` | `0` | Requests per client and per minute. `0` turns it off |
 | `TRUST_FORWARDED_FOR` | `false` | Identify clients by the last `X-Forwarded-For` entry |
+| `RUN_MIGRATIONS` | `true` | Apply the database migrations at startup |
 | `SEED_DEMO` | `false` | Add sample records to an empty database at startup |
 
 ## Notes
@@ -21,3 +22,22 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 - Set `TRUST_FORWARDED_FOR=true` only behind a proxy that appends the client address, as Cloud
   Run does. Otherwise a client could pick its own identity.
 - `CORS_ORIGINS` takes full origins, for example `["https://app.example.com"]`.
+
+## Database migrations
+
+The schema is managed with [Alembic](https://alembic.sqlalchemy.org/). The scripts are in
+`app/migrations/versions/`, and the app applies them at startup.
+
+```bash
+make migrate                          # apply them by hand to DATABASE_URL
+make migration MSG="add a column"     # generate one after changing app/models.py
+```
+
+Read a generated migration before committing it: autogenerate misses some changes, such as a
+renamed column, which it sees as one column dropped and another added.
+
+A database created by version 0.5.0 or older has the tables but no migration history. At the
+first start it is marked as being at the first revision, and its data is kept.
+
+With more than one instance, run `alembic upgrade head` once as a release step and set
+`RUN_MIGRATIONS=false`, so instances starting together don't race on the same migration.
