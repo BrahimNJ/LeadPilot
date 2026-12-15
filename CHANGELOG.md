@@ -14,6 +14,9 @@ All notable changes to LeadPilot. The format follows
 
 ### Added
 
+- API keys: with `REQUIRE_API_KEY=true` every endpoint but `/health` needs a key, sent as
+  `Authorization: Bearer` or `X-API-Key`. Keys are created, listed and revoked with
+  `python -m app.cli keys` (`make key NAME=...`), stored hashed, and record their last use
 - Database migrations with Alembic. The app applies them at startup (`RUN_MIGRATIONS`), a
   database created by an older version is adopted with its data, and CI fails if the models
   and the migrations drift apart
