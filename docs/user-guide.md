@@ -14,6 +14,27 @@ the app and can be copied as is.
 The `curl` examples below use a local server. For the demo, replace `localhost:8000` with its
 address and add `-d ''` to a `POST` that has no body: Google's front end requires a length.
 
+## API keys
+
+A deployment with `REQUIRE_API_KEY=true` answers `401` to any request without a valid key,
+except `/health`. Keys are created on the server, and the secret is printed only once:
+
+```bash
+make key NAME=n8n                      # or: python -m app.cli keys create n8n
+python -m app.cli keys list            # id, first characters, state, last use
+python -m app.cli keys revoke 3        # takes effect on the next request
+```
+
+Send the key in either header:
+
+```bash
+curl localhost:8000/contacts -H "Authorization: Bearer lp_..."
+curl localhost:8000/contacts -H "X-API-Key: lp_..."
+```
+
+In the interactive docs, click **Authorize** and paste the key once. Give each client its own
+key, named after it, so you can revoke one without touching the others.
+
 ## Companies and contacts
 
 Create a company, then a contact who works there:
@@ -203,6 +224,7 @@ Errors are JSON with a `detail` field.
 
 | Status | Meaning | What to do |
 | --- | --- | --- |
+| `401` | No API key, or an unknown or revoked one | Send a valid key, see [API keys](#api-keys) |
 | `404` | The record doesn't exist | Check the ID |
 | `409` | The email or domain is already used | Find the existing record |
 | `411` | The body was sent in chunks | Send a normal body with its length |
