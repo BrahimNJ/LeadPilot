@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 0
     # Behind a proxy that appends the real client to X-Forwarded-For (Cloud Run does).
     trust_forwarded_for: bool = False
+    # Refuse requests without a valid API key (created with `python -m app.cli keys create`).
+    # Off by default so the public demo and a fresh local install open without one.
+    require_api_key: bool = False
     # Apply the database migrations at startup.
     run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
