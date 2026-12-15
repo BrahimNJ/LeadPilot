@@ -89,3 +89,9 @@ def test_a_key_records_when_it_was_last_used(locked, session, monkeypatch):
     monkeypatch.setattr(security, "utcnow", lambda: later)
     locked.get("/contacts", headers={"X-API-Key": new.secret})
     assert session.get(ApiKey, new.record.id).last_used_at.replace(tzinfo=UTC) == later
+
+
+def test_an_open_app_does_not_ask_for_a_key_in_its_docs(client):
+    components = client.get("/openapi.json").json().get("components", {})
+
+    assert "securitySchemes" not in components

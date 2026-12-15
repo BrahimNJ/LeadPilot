@@ -92,9 +92,10 @@ def create_app() -> FastAPI:
         )
     app.add_exception_handler(Exception, unhandled_error)
     app.include_router(health.router)
-    # Everything but /health needs a key when REQUIRE_API_KEY is on.
+    # Decided once, here: everything but /health needs a key when REQUIRE_API_KEY is on.
+    guard = [ApiKeyDep] if settings.require_api_key else []
     for router in PROTECTED_ROUTERS:
-        app.include_router(router, dependencies=[ApiKeyDep])
+        app.include_router(router, dependencies=guard)
     return app
 
 
