@@ -1,0 +1,72 @@
+import re
+
+import pytest
+
+from app.auth import create_key, revoke_key
+
+
+@pytest.fixture
+def locked(client_with):
+    return client_with(REQUIRE_API_KEY="true")
+
+
+def test_keys_are_not_required_by_default(client):
+    assert client.get("/contacts").status_code == 200
+
+
+def test_a_request_without_a_key_is_refused(locked):
+    response = locked.get("/contacts")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "a valid API key is required"}
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_a_bearer_key_is_accepted(locked, session):
+    key = create_key(session, "n8n").secret
+
+    response = locked.get("/contacts", headers={"Authorization": f"Bearer {key}"})
+
+    assert response.status_code == 200
+
+
+def test_an_x_api_key_header_is_accepted(locked, session):
+    key = create_key(session, "n8n").secret
+
+    assert locked.get("/deals", headers={"X-API-Key": key}).status_code == 200
+
+
+def test_an_unknown_key_is_refused(locked, session):
+    create_key(session, "n8n")
+
+    response = locked.get("/contacts", headers={"Authorization": "Bearer lp_guessed"})
+
+    assert response.status_code == 401
+
+
+def test_a_revoked_key_is_refused(locked, session):
+    new = create_key(session, "old laptop")
+    revoke_key(session, new.record.id)
+
+    assert locked.get("/contacts", headers={"X-API-Key": new.secret}).status_code == 401
+
+
+def test_health_stays_open_for_uptime_checks(locked):
+    assert locked.get("/health").status_code == 200
+
+
+def test_every_route_but_health_and_the_docs_is_protected(locked):
+    for route in locked.app.routes:
+        path = getattr(route, "path", "")
+        if path in ("/", "/health") or path.startswith(("/docs", "/openapi", "/redoc")):
+            continue
+        for method in getattr(route, "methods", set()) - {"HEAD", "OPTIONS"}:
+            response = locked.request(method, re.sub(r"\{\w+\}", "1", path))
+            assert response.status_code == 401, f"{method} {path} is open"
+
+
+def test_the_docs_offer_both_ways_to_send_a_key(locked):
+    schemes = locked.get("/openapi.json").json()["components"]["securitySchemes"]
+
+    assert schemes["HTTPBearer"]["scheme"] == "bearer"
+    assert schemes["APIKeyHeader"]["name"] == "X-API-Key"
