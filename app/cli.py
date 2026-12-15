@@ -1,0 +1,60 @@
+"""Admin commands: `python -m app.cli keys create|list|revoke`."""
+
+import argparse
+import sys
+from collections.abc import Callable, Sequence
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth import create_key, revoke_key
+from app.models import ApiKey
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__)
+    groups = parser.add_subparsers(dest="group", required=True)
+    keys = groups.add_parser("keys", help="manage API keys").add_subparsers(
+        dest="action", required=True
+    )
+    create = keys.add_parser("create", help="create a key and print it once")
+    create.add_argument("name", help="who or what uses the key, e.g. n8n")
+    keys.add_parser("list", help="list the keys, without their secret")
+    revoke = keys.add_parser("revoke", help="revoke a key by its id")
+    revoke.add_argument("id", type=int)
+    return parser
+
+
+def run(argv: Sequence[str], open_session: Callable[[], Session]) -> int:
+    args = _parser().parse_args(argv)
+    with open_session() as session:
+        if args.action == "create":
+            new = create_key(session, args.name)
+            print(f"Key {new.record.id} ({new.record.name}) created. Copy it now, it is not")
+            print("stored and cannot be shown again:")
+            print(new.secret)
+        elif args.action == "list":
+            for key in session.scalars(select(ApiKey).order_by(ApiKey.id)):
+                state = "revoked" if key.revoked_at else "active"
+                used = key.last_used_at.isoformat(timespec="minutes") if key.last_used_at else "-"
+                print(f"{key.id:>4}  {key.prefix}...  {state:<8} last used {used:<17} {key.name}")
+        elif not revoke_key(session, args.id):
+            print(f"no key with id {args.id}", file=sys.stderr)
+            return 1
+        else:
+            print(f"Key {args.id} revoked.")
+    return 0
+
+
+def main() -> None:  # pragma: no cover  (wiring only, `run` is tested)
+    from app.config import get_settings
+    from app.db import SessionLocal, engine
+    from app.migrations import migrate
+
+    if get_settings().run_migrations:
+        migrate(engine)
+    sys.exit(run(sys.argv[1:], SessionLocal))
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
