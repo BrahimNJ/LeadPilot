@@ -45,6 +45,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # replicas runs `alembic upgrade head` as a release step and sets RUN_MIGRATIONS=false.
     if get_settings().run_migrations:
         migrate(engine)
+    if not get_settings().require_api_key:
+        logging.getLogger("leadpilot").warning(
+            "REQUIRE_API_KEY is off: anyone who can reach the API can read and change the data"
+        )
     if get_settings().seed_demo:
         with SessionLocal() as session:
             if seed_demo(session):
