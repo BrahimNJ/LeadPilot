@@ -13,11 +13,15 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 | `MAX_BODY_BYTES` | `1048576` | Largest request body accepted |
 | `RATE_LIMIT_PER_MINUTE` | `0` | Requests per client and per minute. `0` turns it off |
 | `TRUST_FORWARDED_FOR` | `false` | Identify clients by the last `X-Forwarded-For` entry |
+| `REQUIRE_API_KEY` | `false` | Refuse requests without a valid API key, except `/health` |
 | `RUN_MIGRATIONS` | `true` | Apply the database migrations at startup |
 | `SEED_DEMO` | `false` | Add sample records to an empty database at startup |
 
 ## Notes
 
+- Turn `REQUIRE_API_KEY` on for any deployment that holds real data. It is off by default so
+  that the public demo and a fresh local install open without a key, and the app says so in
+  its logs at startup.
 - Keep `ANTHROPIC_API_KEY` and any database password in a secret manager in production.
 - Set `TRUST_FORWARDED_FOR=true` only behind a proxy that appends the client address, as Cloud
   Run does. Otherwise a client could pick its own identity.
