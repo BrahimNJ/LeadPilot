@@ -1,8 +1,11 @@
 import re
+from datetime import UTC, timedelta
 
 import pytest
 
 from app.auth import create_key, revoke_key
+from app.models import ApiKey
+from app.routers import security
 
 
 @pytest.fixture
@@ -70,3 +73,19 @@ def test_the_docs_offer_both_ways_to_send_a_key(locked):
 
     assert schemes["HTTPBearer"]["scheme"] == "bearer"
     assert schemes["APIKeyHeader"]["name"] == "X-API-Key"
+
+
+def test_a_key_records_when_it_was_last_used(locked, session, monkeypatch):
+    new = create_key(session, "n8n")
+    assert new.record.last_used_at is None
+
+    locked.get("/contacts", headers={"X-API-Key": new.secret})
+    first = session.get(ApiKey, new.record.id).last_used_at
+
+    locked.get("/contacts", headers={"X-API-Key": new.secret})
+    assert session.get(ApiKey, new.record.id).last_used_at == first
+
+    later = first.replace(tzinfo=UTC) + timedelta(minutes=2)
+    monkeypatch.setattr(security, "utcnow", lambda: later)
+    locked.get("/contacts", headers={"X-API-Key": new.secret})
+    assert session.get(ApiKey, new.record.id).last_used_at.replace(tzinfo=UTC) == later
