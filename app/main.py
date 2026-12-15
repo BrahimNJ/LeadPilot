@@ -20,6 +20,18 @@ from app.middleware import (
 )
 from app.migrations import migrate
 from app.routers import activities, companies, contacts, copilot, deals, health, stats, tasks
+from app.routers.security import ApiKeyDep
+
+PROTECTED_ROUTERS = [
+    companies.router,
+    contacts.router,
+    deals.router,
+    activities.router,
+    copilot.router,
+    stats.router,
+    tasks.contact_router,
+    tasks.router,
+]
 
 
 @asynccontextmanager
@@ -76,14 +88,9 @@ def create_app() -> FastAPI:
         )
     app.add_exception_handler(Exception, unhandled_error)
     app.include_router(health.router)
-    app.include_router(companies.router)
-    app.include_router(contacts.router)
-    app.include_router(deals.router)
-    app.include_router(activities.router)
-    app.include_router(copilot.router)
-    app.include_router(stats.router)
-    app.include_router(tasks.contact_router)
-    app.include_router(tasks.router)
+    # Everything but /health needs a key when REQUIRE_API_KEY is on.
+    for router in PROTECTED_ROUTERS:
+        app.include_router(router, dependencies=[ApiKeyDep])
     return app
 
 
