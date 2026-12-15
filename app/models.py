@@ -106,3 +106,18 @@ class Task(Base):
     @property
     def status(self) -> DueStatus:
         return due_status(self.due_date, self.done_at, utcnow().date())
+
+
+class ApiKey(Base):
+    """A key a client sends to call the API. Only its hash is stored."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    # The first characters of the key, to tell keys apart in a list without revealing them.
+    prefix: Mapped[str] = mapped_column(String(16))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
