@@ -1,4 +1,4 @@
-.PHONY: install run test lint format check docker eval migrate migration
+.PHONY: install run test lint format check docker eval migrate migration key
 
 install:  ## Install the app and the dev tools in the active virtualenv
 	pip install -e ".[dev]"
@@ -29,6 +29,9 @@ migrate:  ## Apply the database migrations to DATABASE_URL
 
 migration:  ## Generate a migration from the models: make migration MSG="add a column"
 	alembic revision --autogenerate -m "$(MSG)"
+
+key:  ## Create an API key and print it once: make key NAME=n8n
+	python -m app.cli keys create "$(NAME)"
 
 docker:  ## Build the image and run it in demo mode on http://localhost:8080
 	docker build -t leadpilot .
