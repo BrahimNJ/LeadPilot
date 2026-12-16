@@ -1,15 +1,25 @@
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from app.config import Settings
 from app.db import Base, get_session
 from app.schemas import Page
 
 SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def app_settings(request: Request) -> Settings:
+    """The settings the app was created with, which a test can set per app."""
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+SettingsDep = Annotated[Settings, Depends(app_settings)]
 
 
 class Pagination:

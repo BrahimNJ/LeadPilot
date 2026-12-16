@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     settings = get_settings()
+    app.state.settings = settings
     app.middleware("http")(body_limit_middleware(settings.max_body_bytes))
     if settings.rate_limit_per_minute > 0:
         app.middleware("http")(
