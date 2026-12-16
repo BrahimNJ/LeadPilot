@@ -1,0 +1,71 @@
+import pytest
+
+HOOK = {
+    "url": "https://n8n.example.com/webhook/leadpilot",
+    "events": ["contact.became_hot", "deal.won"],
+    "description": "Hot leads to Slack",
+}
+
+
+def create(client, **changes):
+    response = client.post("/webhooks", json={**HOOK, **changes})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_creating_a_webhook_returns_its_secret_once(client):
+    created = create(client)
+
+    assert created["secret"].startswith("whsec_")
+    assert created["active"] is True
+    assert created["events"] == ["contact.became_hot", "deal.won"]
+    again = client.get(f"/webhooks/{created['id']}").json()
+    assert "secret" not in again
+    assert again["url"] == HOOK["url"]
+
+
+def test_each_webhook_gets_its_own_secret(client):
+    assert create(client)["secret"] != create(client)["secret"]
+
+
+def test_webhooks_are_listed_oldest_first_without_secrets(client):
+    first, second = create(client), create(client, description="Won deals")
+
+    page = client.get("/webhooks").json()
+
+    assert [w["id"] for w in page["items"]] == [first["id"], second["id"]]
+    assert all("secret" not in w for w in page["items"])
+
+
+def test_duplicate_events_are_kept_once(client):
+    created = create(client, events=["deal.won", "deal.won", "deal.lost"])
+
+    assert created["events"] == ["deal.won", "deal.lost"]
+
+
+@pytest.mark.parametrize(
+    "events", [[], ["ping"], ["deal.exploded"]], ids=["none", "ping", "unknown"]
+)
+def test_events_must_be_known_and_subscribable(client, events):
+    response = client.post("/webhooks", json={**HOOK, "events": events})
+
+    assert response.status_code == 422
+
+
+def test_an_unsafe_url_is_refused(client):
+    response = client.post("/webhooks", json={**HOOK, "url": "http://169.254.169.254/latest"})
+
+    assert response.status_code == 422
+    assert "https" in response.json()["detail"]
+
+
+def test_a_local_n8n_needs_private_urls_allowed(client_with):
+    local = {**HOOK, "url": "http://localhost:5678/webhook/leadpilot"}
+
+    assert client_with().post("/webhooks", json=local).status_code == 422
+    allowed = client_with(WEBHOOK_ALLOW_PRIVATE_URLS="true")
+    assert allowed.post("/webhooks", json=local).status_code == 201
+
+
+def test_an_unknown_webhook_is_404(client):
+    assert client.get("/webhooks/9").status_code == 404
