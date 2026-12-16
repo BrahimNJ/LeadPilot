@@ -69,3 +69,32 @@ def test_a_local_n8n_needs_private_urls_allowed(client_with):
 
 def test_an_unknown_webhook_is_404(client):
     assert client.get("/webhooks/9").status_code == 404
+
+
+def test_a_webhook_can_be_paused_and_edited(client):
+    created = create(client)
+
+    response = client.put(
+        f"/webhooks/{created['id']}", json={**HOOK, "events": ["deal.lost"], "active": False}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["active"] is False
+    assert response.json()["events"] == ["deal.lost"]
+
+
+def test_editing_checks_the_url_again(client):
+    created = create(client)
+
+    response = client.put(f"/webhooks/{created['id']}", json={**HOOK, "url": "https://10.1.2.3/"})
+
+    assert response.status_code == 422
+    assert client.get(f"/webhooks/{created['id']}").json()["url"] == HOOK["url"]
+
+
+def test_a_deleted_webhook_is_gone(client):
+    created = create(client)
+
+    assert client.delete(f"/webhooks/{created['id']}").status_code == 204
+    assert client.get(f"/webhooks/{created['id']}").status_code == 404
+    assert client.delete(f"/webhooks/{created['id']}").status_code == 404
