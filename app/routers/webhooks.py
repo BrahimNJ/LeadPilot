@@ -39,3 +39,24 @@ def list_webhooks(session: SessionDep, page: PaginationDep) -> Page[WebhookOut]:
 @router.get("/{webhook_id}")
 def get_webhook(webhook_id: int, session: SessionDep) -> WebhookOut:
     return WebhookOut.model_validate(get_or_404(session, WebhookSubscription, webhook_id))
+
+
+@router.put("/{webhook_id}")
+def update_webhook(
+    webhook_id: int, payload: WebhookIn, session: SessionDep, settings: SettingsDep
+) -> WebhookOut:
+    """Change the URL, the events, or pause it with `active: false`. The secret is kept."""
+    webhook = get_or_404(session, WebhookSubscription, webhook_id)
+    _check_url(payload.url, settings)
+    for field, value in payload.model_dump().items():
+        setattr(webhook, field, value)
+    session.commit()
+    session.refresh(webhook)
+    return WebhookOut.model_validate(webhook)
+
+
+@router.delete("/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_webhook(webhook_id: int, session: SessionDep) -> None:
+    """Delete the subscription with its delivery history."""
+    session.delete(get_or_404(session, WebhookSubscription, webhook_id))
+    session.commit()
