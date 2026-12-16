@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Refuse requests without a valid API key (created with `python -m app.cli keys create`).
     # Off by default so the public demo and a fresh local install open without one.
     require_api_key: bool = False
+    # Let webhooks target http:// and private addresses, such as n8n on localhost. Leave it
+    # off on a server: a webhook could otherwise make it call its own internal network.
+    webhook_allow_private_urls: bool = False
     # Apply the database migrations at startup.
     run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
