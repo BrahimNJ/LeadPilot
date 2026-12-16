@@ -19,7 +19,17 @@ from app.middleware import (
     security_headers_middleware,
 )
 from app.migrations import migrate
-from app.routers import activities, companies, contacts, copilot, deals, health, stats, tasks
+from app.routers import (
+    activities,
+    companies,
+    contacts,
+    copilot,
+    deals,
+    health,
+    stats,
+    tasks,
+    webhooks,
+)
 from app.routers.security import ApiKeyDep
 
 PROTECTED_ROUTERS = [
@@ -31,6 +41,7 @@ PROTECTED_ROUTERS = [
     stats.router,
     tasks.contact_router,
     tasks.router,
+    webhooks.router,
 ]
 
 
