@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.domain.events import EventType
 from app.domain.pipeline import Stage
 from app.domain.tasks import DueStatus
 
@@ -114,3 +115,47 @@ class TaskOut(TaskIn):
 
 class Snooze(BaseModel):
     days: int = Field(ge=1, le=90, description="How many days to push the task back")
+
+
+DeliveryStatus = Literal["pending", "delivered", "failed"]
+
+
+class WebhookIn(BaseModel):
+    url: str = Field(max_length=2000, examples=["https://n8n.example.com/webhook/leadpilot"])
+    events: list[EventType] = Field(min_length=1, examples=[["contact.became_hot"]])
+    description: str = Field(default="", max_length=200, examples=["Hot leads to Slack"])
+    active: bool = True
+
+    @field_validator("events")
+    @classmethod
+    def _subscribable(cls, events: list[EventType]) -> list[EventType]:
+        if EventType.PING in events:
+            raise ValueError("ping is sent on demand and cannot be subscribed to")
+        return list(dict.fromkeys(events))  # without duplicates, in the given order
+
+
+class WebhookOut(WebhookIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+
+
+class WebhookCreated(WebhookOut):
+    secret: str = Field(description="Signs every delivery. Shown only now and after a rotation")
+
+
+class DeliveryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    subscription_id: int
+    event_id: str
+    event: str
+    status: DeliveryStatus
+    attempts: int
+    next_attempt_at: datetime
+    last_status_code: int | None
+    last_error: str | None
+    created_at: datetime
+    delivered_at: datetime | None
