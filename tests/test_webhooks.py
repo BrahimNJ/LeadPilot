@@ -98,3 +98,13 @@ def test_a_deleted_webhook_is_gone(client):
     assert client.delete(f"/webhooks/{created['id']}").status_code == 204
     assert client.get(f"/webhooks/{created['id']}").status_code == 404
     assert client.delete(f"/webhooks/{created['id']}").status_code == 404
+
+
+def test_rotating_the_secret_shows_a_new_one(client):
+    created = create(client)
+
+    rotated = client.post(f"/webhooks/{created['id']}/rotate-secret")
+
+    assert rotated.status_code == 200
+    assert rotated.json()["secret"].startswith("whsec_")
+    assert rotated.json()["secret"] != created["secret"]
