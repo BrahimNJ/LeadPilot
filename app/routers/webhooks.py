@@ -60,3 +60,13 @@ def delete_webhook(webhook_id: int, session: SessionDep) -> None:
     """Delete the subscription with its delivery history."""
     session.delete(get_or_404(session, WebhookSubscription, webhook_id))
     session.commit()
+
+
+@router.post("/{webhook_id}/rotate-secret")
+def rotate_secret(webhook_id: int, session: SessionDep) -> WebhookCreated:
+    """Replace the secret, for instance after it leaked. The old one stops working at once."""
+    webhook = get_or_404(session, WebhookSubscription, webhook_id)
+    webhook.secret = new_secret()
+    session.commit()
+    session.refresh(webhook)
+    return WebhookCreated.model_validate(webhook)
