@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -10,8 +10,11 @@ from app.ai.copilot import Copilot, CopilotError, CopilotRefused
 from app.ai.offline import OfflineCopilot
 from app.ai.schemas import FollowUpDraft, Insights, Language, ScoreResult
 from app.config import get_settings
+from app.domain.events import EventType
 from app.models import Activity, Contact, Deal, Task, utcnow
 from app.routers.deps import SessionDep, get_or_404
+from app.schemas import ContactOut
+from app.webhooks.outbox import dump, emit
 
 router = APIRouter(prefix="/contacts/{contact_id}", tags=["copilot"])
 
@@ -69,12 +72,33 @@ def score_contact(contact_id: int, session: SessionDep, copilot: CopilotDep) -> 
         raise copilot_http_error(exc) from exc
 
     contact = ctx.contact
+    previous = contact.score_details or {}
     contact.score = result.lead.score
     contact.score_details = result.lead.model_dump()
     contact.score_model = result.model
     contact.scored_at = ctx.now
+    _publish_score(session, contact, result, previous)
     session.commit()
     return result
+
+
+def _publish_score(
+    session: SessionDep, contact: Contact, result: ScoreResult, previous: dict[str, Any]
+) -> None:
+    data = {
+        "contact_id": contact.id,
+        "lead": result.lead.model_dump(mode="json"),
+        "previous_score": previous.get("score"),
+        "model": result.model,
+    }
+    emit(session, EventType.CONTACT_SCORED, data)
+    # Only the change, so a workflow alerting on hot leads doesn't fire at every rescore.
+    if result.lead.temperature == "hot" and previous.get("temperature") != "hot":
+        emit(
+            session,
+            EventType.CONTACT_BECAME_HOT,
+            {**data, "contact": dump(ContactOut, contact)},
+        )
 
 
 @router.post("/insights")
