@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Query, Request, status
@@ -69,8 +70,17 @@ def get_or_404[M: Base](session: Session, model: type[M], id_: int) -> M:
 
 def commit_or_409(session: Session, message: str) -> None:
     """Commit, turning a unique-constraint violation into a readable 409."""
+    _or_409(session.commit, session, message)
+
+
+def flush_or_409(session: Session, message: str) -> None:
+    """Flush, to get the new row's ID before the commit, with the same 409 as above."""
+    _or_409(session.flush, session, message)
+
+
+def _or_409(write: Callable[[], None], session: Session, message: str) -> None:
     try:
-        session.commit()
+        write()
     except IntegrityError:
         session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, message) from None
