@@ -1,9 +1,19 @@
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from app.models import WebhookSubscription
+from app.models import WebhookDelivery, WebhookSubscription
 from app.routers.deps import PaginationDep, SessionDep, SettingsDep, get_or_404, paginate
-from app.schemas import Page, WebhookCreated, WebhookIn, WebhookOut
+from app.schemas import (
+    DeliveryOut,
+    DeliveryStatus,
+    Page,
+    WebhookCreated,
+    WebhookIn,
+    WebhookOut,
+)
+from app.webhooks.outbox import queue_ping
 from app.webhooks.signing import new_secret
 from app.webhooks.urls import UnsafeURL, check_url
 
@@ -70,3 +80,31 @@ def rotate_secret(webhook_id: int, session: SessionDep) -> WebhookCreated:
     session.commit()
     session.refresh(webhook)
     return WebhookCreated.model_validate(webhook)
+
+
+@router.post("/{webhook_id}/ping", status_code=status.HTTP_202_ACCEPTED)
+def ping_webhook(webhook_id: int, session: SessionDep) -> DeliveryOut:
+    """Queue a `ping` event, to check the URL and the signature check on the receiving end."""
+    webhook = get_or_404(session, WebhookSubscription, webhook_id)
+    event_id = queue_ping(session, webhook)
+    session.commit()
+    delivery = session.scalars(
+        select(WebhookDelivery).where(WebhookDelivery.event_id == event_id)
+    ).one()
+    return DeliveryOut.model_validate(delivery)
+
+
+@router.get("/{webhook_id}/deliveries")
+def list_deliveries(
+    webhook_id: int,
+    session: SessionDep,
+    page: PaginationDep,
+    status_: Annotated[DeliveryStatus | None, Query(alias="status")] = None,
+) -> Page[DeliveryOut]:
+    """What was sent to this webhook, newest first, with the last error of each delivery."""
+    get_or_404(session, WebhookSubscription, webhook_id)
+    query = select(WebhookDelivery).where(WebhookDelivery.subscription_id == webhook_id)
+    if status_ is not None:
+        query = query.where(WebhookDelivery.status == status_)
+    order = (WebhookDelivery.created_at.desc(), WebhookDelivery.id.desc())
+    return paginate(session, query, page, DeliveryOut, *order)
