@@ -4,9 +4,11 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
+from app.domain.events import EventType
 from app.models import Contact, Deal, Task, utcnow
 from app.routers.deps import PaginationDep, SessionDep, get_or_404, paginate
 from app.schemas import Page, Snooze, TaskIn, TaskOut
+from app.webhooks.outbox import dump, emit
 
 # Tasks are created and listed under their contact, and handled on their own after that.
 contact_router = APIRouter(prefix="/contacts/{contact_id}/tasks", tags=["tasks"])
@@ -40,6 +42,8 @@ def create_task(contact_id: int, payload: TaskIn, session: SessionDep) -> TaskOu
     _check_deal(session, payload.deal_id, contact.id)
     task = Task(contact_id=contact.id, **payload.model_dump())
     session.add(task)
+    session.flush()
+    emit(session, EventType.TASK_CREATED, {"task": dump(TaskOut, task)})
     return _save(session, task)
 
 
@@ -83,9 +87,10 @@ def agenda(
 @router.post("/{task_id}/complete")
 def complete_task(task_id: int, session: SessionDep) -> TaskOut:
     task = get_or_404(session, Task, task_id)
-    # Completing twice keeps the first completion time.
+    # Completing twice keeps the first completion time, and publishes the event once.
     if task.done_at is None:
         task.done_at = utcnow()
+        emit(session, EventType.TASK_COMPLETED, {"task": dump(TaskOut, task)})
     return _save(session, task)
 
 
