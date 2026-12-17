@@ -3,11 +3,17 @@
 import uuid
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.events import EventType
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
+
+
+def dump(schema: type[BaseModel], record: object) -> dict[str, Any]:
+    """A record as JSON-ready data, in the same shape as the API returns it."""
+    return schema.model_validate(record).model_dump(mode="json")
 
 
 def _envelope(event: EventType, data: dict[str, Any]) -> dict[str, Any]:
