@@ -5,10 +5,12 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import selectinload
 
 from app.csv_export import MAX_EXPORT_ROWS, csv_response
+from app.domain.events import EventType
 from app.domain.pipeline import CLOSED_STAGES, Stage, TransitionError, check_transition
 from app.models import Contact, Deal, utcnow
 from app.routers.deps import PaginationDep, SessionDep, get_or_404, paginate
 from app.schemas import DealIn, DealOut, Page, PipelineStage, StageChange
+from app.webhooks.outbox import dump, emit
 
 router = APIRouter(prefix="/deals", tags=["deals"])
 
@@ -45,6 +47,8 @@ def create_deal(payload: DealIn, session: SessionDep) -> DealOut:
     _check_contact(session, payload.contact_id)
     deal = Deal(**payload.model_dump())
     session.add(deal)
+    session.flush()
+    emit(session, EventType.DEAL_CREATED, {"deal": dump(DealOut, deal)})
     session.commit()
     session.refresh(deal)
     return DealOut.model_validate(deal)
@@ -139,9 +143,17 @@ def move_deal(deal_id: int, payload: StageChange, session: SessionDep) -> DealOu
     except TransitionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
 
+    previous = deal.stage
     deal.stage = payload.stage
     if payload.stage in (Stage.WON, Stage.LOST):
         deal.closed_at = utcnow()
+    session.flush()
+    data = {"deal": dump(DealOut, deal), "previous_stage": previous}
+    emit(session, EventType.DEAL_STAGE_CHANGED, data)
+    if payload.stage == Stage.WON:
+        emit(session, EventType.DEAL_WON, data)
+    elif payload.stage == Stage.LOST:
+        emit(session, EventType.DEAL_LOST, data)
     session.commit()
     session.refresh(deal)
     return DealOut.model_validate(deal)
