@@ -3,7 +3,10 @@
 import pytest
 from sqlalchemy import select
 
+from app.ai.offline import OfflineCopilot
+from app.ai.schemas import LeadScore, ScoreResult
 from app.models import WebhookDelivery
+from app.routers.copilot import get_copilot
 
 ALL_EVENTS = [
     "contact.created",
@@ -103,3 +106,31 @@ def test_a_refused_move_publishes_nothing(client, events):
 
     assert client.post(f"/deals/{deal['id']}/stage", json={"stage": "won"}).status_code == 422
     assert len(events("deal.stage_changed")) == 1
+
+
+class ScriptedCopilot(OfflineCopilot):
+    """Offline for everything but the score, which follows a script."""
+
+    def __init__(self, *scores):
+        self.scores = list(scores)
+
+    def score_lead(self, ctx):
+        score, temperature = self.scores.pop(0)
+        lead = LeadScore(score=score, temperature=temperature, reasons=["r"], risks=[])
+        return ScoreResult(lead=lead, model="scripted")
+
+
+def test_every_score_is_published_and_a_lead_turning_hot_once(client, events):
+    contact = new_contact(client)
+    client.app.dependency_overrides[get_copilot] = lambda: copilot
+    copilot = ScriptedCopilot((55, "warm"), (82, "hot"), (88, "hot"))
+
+    for _ in range(3):
+        assert client.post(f"/contacts/{contact['id']}/score").status_code == 200
+
+    scored = events("contact.scored")
+    assert [e["data"]["lead"]["score"] for e in scored] == [55, 82, 88]
+    assert [e["data"]["previous_score"] for e in scored] == [None, 55, 82]
+    [hot] = events("contact.became_hot")
+    assert hot["data"]["lead"]["score"] == 82
+    assert hot["data"]["contact"]["email"] == "sarah@example.com"
