@@ -5,16 +5,19 @@ from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.csv_export import MAX_EXPORT_ROWS, csv_response
+from app.domain.events import EventType
 from app.models import Company, Contact
 from app.routers.deps import (
     PaginationDep,
     SessionDep,
     commit_or_409,
     contains,
+    flush_or_409,
     get_or_404,
     paginate,
 )
 from app.schemas import ContactIn, ContactOut, Page
+from app.webhooks.outbox import dump, emit
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
 
@@ -50,8 +53,12 @@ def _check_company(session: SessionDep, company_id: int | None) -> None:
         )
 
 
+def _duplicate(contact: Contact) -> str:
+    return f"a contact with email {contact.email!r} already exists"
+
+
 def _save(session: SessionDep, contact: Contact) -> ContactOut:
-    commit_or_409(session, f"a contact with email {contact.email!r} already exists")
+    commit_or_409(session, _duplicate(contact))
     session.refresh(contact)
     return ContactOut.model_validate(contact)
 
@@ -61,6 +68,8 @@ def create_contact(payload: ContactIn, session: SessionDep) -> ContactOut:
     _check_company(session, payload.company_id)
     contact = Contact(**payload.model_dump())
     session.add(contact)
+    flush_or_409(session, _duplicate(contact))
+    emit(session, EventType.CONTACT_CREATED, {"contact": dump(ContactOut, contact)})
     return _save(session, contact)
 
 
