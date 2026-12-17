@@ -134,3 +134,17 @@ def test_every_score_is_published_and_a_lead_turning_hot_once(client, events):
     [hot] = events("contact.became_hot")
     assert hot["data"]["lead"]["score"] == 82
     assert hot["data"]["contact"]["email"] == "sarah@example.com"
+
+
+def test_tasks_publish_their_creation_and_first_completion(client, events):
+    contact = new_contact(client)
+    task = client.post(
+        f"/contacts/{contact['id']}/tasks", json={"title": "Send the questionnaire"}
+    ).json()
+
+    client.post(f"/tasks/{task['id']}/complete")
+    client.post(f"/tasks/{task['id']}/complete")
+
+    assert events("task.created")[0]["data"]["task"]["title"] == "Send the questionnaire"
+    [done] = events("task.completed")
+    assert done["data"]["task"]["status"] == "done"
