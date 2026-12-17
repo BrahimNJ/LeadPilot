@@ -108,3 +108,27 @@ def test_rotating_the_secret_shows_a_new_one(client):
     assert rotated.status_code == 200
     assert rotated.json()["secret"].startswith("whsec_")
     assert rotated.json()["secret"] != created["secret"]
+
+
+def test_a_ping_is_queued_for_the_webhook(client):
+    created = create(client)
+
+    response = client.post(f"/webhooks/{created['id']}/ping")
+
+    assert response.status_code == 202
+    assert response.json()["event"] == "ping"
+    assert response.json()["status"] == "pending"
+    assert "payload" not in response.json()
+
+
+def test_deliveries_are_listed_newest_first_and_filtered(client):
+    created = create(client)
+    first = client.post(f"/webhooks/{created['id']}/ping").json()
+    second = client.post(f"/webhooks/{created['id']}/ping").json()
+
+    listed = client.get(f"/webhooks/{created['id']}/deliveries").json()
+    delivered = client.get(f"/webhooks/{created['id']}/deliveries", params={"status": "delivered"})
+
+    assert [d["id"] for d in listed["items"]] == [second["id"], first["id"]]
+    assert delivered.json()["total"] == 0
+    assert client.get("/webhooks/9/deliveries").status_code == 404
