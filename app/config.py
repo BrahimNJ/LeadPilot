@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Let webhooks target http:// and private addresses, such as n8n on localhost. Leave it
     # off on a server: a webhook could otherwise make it call its own internal network.
     webhook_allow_private_urls: bool = False
+    # Seconds between two runs of the in-process webhook dispatcher. 0 turns it off, for
+    # instance when a scheduler calls POST /webhooks/dispatch instead.
+    webhook_dispatch_interval: float = 10.0
     # Apply the database migrations at startup.
     run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
