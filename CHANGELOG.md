@@ -14,6 +14,14 @@ All notable changes to LeadPilot. The format follows
 
 ### Added
 
+- Webhooks: subscribe a URL to CRM events (`contact.created`, `contact.scored`,
+  `contact.became_hot`, `deal.stage_changed`, `deal.won`, `task.completed`, ...) with
+  `POST /webhooks`. Events are queued in the same transaction as the change (outbox), signed
+  with HMAC-SHA256, delivered in the background with 6 attempts over about 15 hours, and can
+  be listed, pinged, retried and dispatched on demand. URLs to private networks are refused
+- `POST /intake/leads` takes a lead from a form or a workflow: finds the contact by email or
+  creates it, links its company by domain or name, keeps the message as a note, publishes
+  `lead.received`, and honours an `Idempotency-Key` header
 - API keys: with `REQUIRE_API_KEY=true` every endpoint but `/health` needs a key, sent as
   `Authorization: Bearer` or `X-API-Key`. Keys are created, listed and revoked with
   `python -m app.cli keys` (`make key NAME=...`), stored hashed, and record their last use
