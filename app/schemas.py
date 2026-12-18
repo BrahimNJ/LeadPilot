@@ -159,3 +159,25 @@ class DeliveryOut(BaseModel):
     last_error: str | None
     created_at: datetime
     delivered_at: datetime | None
+
+
+class LeadIn(BaseModel):
+    """A lead from a form or an automation, such as an n8n workflow."""
+
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    phone: str | None = Field(default=None, max_length=40)
+    role: str | None = Field(default=None, max_length=120)
+    company_name: str | None = Field(default=None, min_length=1, max_length=200)
+    company_domain: str | None = Field(default=None, max_length=253, examples=["acme.example.com"])
+    message: str = Field(default="", max_length=5000, description="What the lead wrote")
+    source: str = Field(
+        default="form", min_length=1, max_length=50, examples=["website", "typeform"]
+    )
+
+
+class LeadReceived(BaseModel):
+    contact: ContactOut
+    created: bool = Field(description="false: the email matched an existing contact")
+    activity_id: int | None = Field(description="The note holding the message, if any")
