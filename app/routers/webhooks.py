@@ -1,6 +1,8 @@
+from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
@@ -13,9 +15,11 @@ from app.schemas import (
     WebhookIn,
     WebhookOut,
 )
+from app.webhooks.dispatcher import DispatchReport, deliver_due
 from app.webhooks.outbox import queue_ping
 from app.webhooks.signing import new_secret
 from app.webhooks.urls import UnsafeURL, check_url
+from app.webhooks.worker import http_client
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -124,3 +128,18 @@ def retry_delivery(delivery_id: int, session: SessionDep) -> DeliveryOut:
     session.commit()
     session.refresh(delivery)
     return DeliveryOut.model_validate(delivery)
+
+
+def get_http_client() -> Iterator[httpx.Client]:
+    with http_client() as client:
+        yield client
+
+
+@router.post("/dispatch")
+def dispatch_now(
+    session: SessionDep,
+    settings: SettingsDep,
+    client: Annotated[httpx.Client, Depends(get_http_client)],
+) -> DispatchReport:
+    """Send the deliveries that are due now: for a scheduler, or with the loop turned off."""
+    return deliver_due(session, client, settings.webhook_allow_private_urls)
