@@ -14,6 +14,15 @@ def _find_contact(session: SessionDep, email: str) -> Contact | None:
     return session.scalar(select(Contact).where(func.lower(Contact.email) == email.lower()))
 
 
+def _fill_blanks(contact: Contact, lead: LeadIn) -> None:
+    """Complete a known contact with what the form adds, without overwriting anything.
+
+    A form is filled in by anyone who knows the email: what the CRM already holds wins.
+    """
+    contact.phone = contact.phone or lead.phone
+    contact.role = contact.role or lead.role
+
+
 @router.post(
     "/leads",
     status_code=status.HTTP_201_CREATED,
@@ -40,6 +49,7 @@ def receive_lead(payload: LeadIn, session: SessionDep, response: Response) -> Le
         emit(session, EventType.CONTACT_CREATED, {"contact": dump(ContactOut, contact)})
     else:
         response.status_code = status.HTTP_200_OK
+        _fill_blanks(contact, payload)
 
     activity = None
     if payload.message.strip():
