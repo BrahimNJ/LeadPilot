@@ -85,3 +85,56 @@ def test_a_known_contact_is_completed_but_never_overwritten(client):
     contact = client.get(f"/contacts/{existing['id']}").json()
     assert (contact["first_name"], contact["role"]) == ("Ines", "CEO")
     assert contact["phone"] == "+33 6 12 34 56 78"
+
+
+def test_a_lead_is_linked_to_the_company_with_its_domain(client):
+    company = client.post(
+        "/companies", json={"name": "Brightwave Studio", "domain": "brightwave.example.org"}
+    ).json()
+
+    body = client.post(
+        "/intake/leads", json={**LEAD, "company_domain": "WWW.Brightwave.example.org"}
+    ).json()
+
+    assert body["contact"]["company_id"] == company["id"]
+    assert client.get("/companies").json()["total"] == 1
+
+
+def test_an_unknown_company_is_created(client):
+    body = client.post(
+        "/intake/leads",
+        json={
+            **LEAD,
+            "company_name": "Brightwave Studio",
+            "company_domain": "brightwave.example.org",
+        },
+    ).json()
+
+    company = client.get(f"/companies/{body['contact']['company_id']}").json()
+    assert (company["name"], company["domain"]) == ("Brightwave Studio", "brightwave.example.org")
+
+
+def test_a_company_name_alone_matches_case_insensitively(client):
+    company = client.post("/companies", json={"name": "Brightwave Studio"}).json()
+
+    body = client.post("/intake/leads", json={**LEAD, "company_name": "brightwave studio"}).json()
+
+    assert body["contact"]["company_id"] == company["id"]
+
+
+def test_a_known_contact_keeps_its_company(client):
+    mine = client.post("/companies", json={"name": "Mine"}).json()
+    client.post(
+        "/contacts",
+        json={
+            "first_name": "I",
+            "last_name": "G",
+            "email": LEAD["email"],
+            "company_id": mine["id"],
+        },
+    )
+
+    body = client.post("/intake/leads", json={**LEAD, "company_name": "Someone else"}).json()
+
+    assert body["contact"]["company_id"] == mine["id"]
+    assert client.get("/companies").json()["total"] == 1
