@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from app.models import WebhookDelivery, WebhookSubscription
+from app.models import WebhookDelivery, WebhookSubscription, utcnow
 from app.routers.deps import PaginationDep, SessionDep, SettingsDep, get_or_404, paginate
 from app.schemas import (
     DeliveryOut,
@@ -108,3 +108,19 @@ def list_deliveries(
         query = query.where(WebhookDelivery.status == status_)
     order = (WebhookDelivery.created_at.desc(), WebhookDelivery.id.desc())
     return paginate(session, query, page, DeliveryOut, *order)
+
+
+@router.post("/deliveries/{delivery_id}/retry")
+def retry_delivery(delivery_id: int, session: SessionDep) -> DeliveryOut:
+    """Send a failed delivery again, with a fresh set of attempts."""
+    delivery = get_or_404(session, WebhookDelivery, delivery_id)
+    if delivery.status != "failed":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"delivery is {delivery.status}: only a failed one is retried"
+        )
+    delivery.status = "pending"
+    delivery.attempts = 0
+    delivery.next_attempt_at = utcnow()
+    session.commit()
+    session.refresh(delivery)
+    return DeliveryOut.model_validate(delivery)
