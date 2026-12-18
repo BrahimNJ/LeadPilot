@@ -1,13 +1,40 @@
-from fastapi import APIRouter, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Header, Response, status
 from sqlalchemy import func, select
 
 from app.domain.events import EventType
-from app.models import Activity, Company, Contact
-from app.routers.deps import SessionDep, flush_or_409
+from app.models import Activity, Company, Contact, IntakeRequest
+from app.routers.deps import SessionDep, commit_or_409, flush_or_409
 from app.schemas import ContactOut, LeadIn, LeadReceived
 from app.webhooks.outbox import dump, emit
 
 router = APIRouter(prefix="/intake", tags=["intake"])
+
+
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        pattern=r"^[A-Za-z0-9._:-]{1,100}$",
+        description="Any unique value per lead, such as the form submission ID",
+    ),
+]
+
+
+def _replay(session: SessionDep, key: str, response: Response) -> LeadReceived | None:
+    """The answer already given under `key`, or None if the key is new."""
+    done = session.scalar(select(IntakeRequest).where(IntakeRequest.key == key))
+    if done is None:
+        return None
+    response.status_code = status.HTTP_201_CREATED if done.created else status.HTTP_200_OK
+    response.headers["Idempotent-Replayed"] = "true"
+    contact = session.get_one(Contact, done.contact_id)
+    return LeadReceived(
+        contact=ContactOut.model_validate(contact),
+        created=done.created,
+        activity_id=done.activity_id,
+    )
 
 
 def _find_contact(session: SessionDep, email: str) -> Contact | None:
@@ -48,12 +75,22 @@ def _fill_blanks(contact: Contact, lead: LeadIn) -> None:
     status_code=status.HTTP_201_CREATED,
     responses={200: {"description": "The email matched an existing contact"}},
 )
-def receive_lead(payload: LeadIn, session: SessionDep, response: Response) -> LeadReceived:
+def receive_lead(
+    payload: LeadIn,
+    session: SessionDep,
+    response: Response,
+    idempotency_key: IdempotencyKey = None,
+) -> LeadReceived:
     """Take a lead from a form or a workflow: a new contact, or the one with that email.
 
     The message becomes a note on the contact's timeline, and `lead.received` is published
     either way, so a workflow can score the lead or alert someone.
+
+    With an `Idempotency-Key` header, sending the same request again (a workflow retrying
+    after a timeout) returns the first answer and changes nothing.
     """
+    if idempotency_key and (done := _replay(session, idempotency_key, response)):
+        return done
     contact = _find_contact(session, payload.email)
     created = contact is None
     if contact is None:
@@ -95,5 +132,15 @@ def receive_lead(payload: LeadIn, session: SessionDep, response: Response) -> Le
         EventType.LEAD_RECEIVED,
         {**result.model_dump(mode="json"), "source": payload.source, "message": payload.message},
     )
-    session.commit()
+    if idempotency_key:
+        session.add(
+            IntakeRequest(
+                key=idempotency_key,
+                contact_id=contact.id,
+                created=created,
+                activity_id=result.activity_id,
+            )
+        )
+    # Two requests with the same new key at the same moment: the second one gets a 409.
+    commit_or_409(session, "a request with this Idempotency-Key is being processed")
     return result
