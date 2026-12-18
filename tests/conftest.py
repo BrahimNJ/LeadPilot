@@ -2,6 +2,7 @@ import os
 
 # Before the app is imported: no background webhook dispatcher in tests, they call it.
 os.environ["WEBHOOK_DISPATCH_INTERVAL"] = "0"
+
 from collections.abc import Callable, Iterator
 
 import pytest
