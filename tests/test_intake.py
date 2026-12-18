@@ -138,3 +138,40 @@ def test_a_known_contact_keeps_its_company(client):
 
     assert body["contact"]["company_id"] == mine["id"]
     assert client.get("/companies").json()["total"] == 1
+
+
+def test_a_retried_request_with_the_same_key_changes_nothing(client, session):
+    client.post(
+        "/webhooks", json={"url": "https://n8n.example.com/hook", "events": ["lead.received"]}
+    )
+    headers = {"Idempotency-Key": "typeform:resp_8f2k"}
+
+    first = client.post("/intake/leads", json=LEAD, headers=headers)
+    retry = client.post("/intake/leads", json=LEAD, headers=headers)
+
+    assert retry.status_code == first.status_code == 201
+    # Same answer; only the time format may differ, as SQLite returns naive datetimes.
+    for field in ("created", "activity_id"):
+        assert retry.json()[field] == first.json()[field]
+    assert retry.json()["contact"]["id"] == first.json()["contact"]["id"]
+    assert retry.headers["Idempotent-Replayed"] == "true"
+    assert "Idempotent-Replayed" not in first.headers
+    contact_id = first.json()["contact"]["id"]
+    assert client.get(f"/contacts/{contact_id}/activities").json()["total"] == 1
+    assert session.query(WebhookDelivery).count() == 1
+
+
+def test_a_new_key_is_a_new_lead(client):
+    client.post("/intake/leads", json=LEAD, headers={"Idempotency-Key": "a"})
+
+    second = client.post("/intake/leads", json=LEAD, headers={"Idempotency-Key": "b"})
+
+    assert (second.status_code, second.json()["created"]) == (200, False)
+    contact_id = second.json()["contact"]["id"]
+    assert client.get(f"/contacts/{contact_id}/activities").json()["total"] == 2
+
+
+def test_an_unsafe_key_is_refused(client):
+    response = client.post("/intake/leads", json=LEAD, headers={"Idempotency-Key": "x" * 101})
+
+    assert response.status_code == 422
