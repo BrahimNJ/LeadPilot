@@ -27,6 +27,7 @@ from app.routers import (
     copilot,
     deals,
     health,
+    intake,
     stats,
     tasks,
     webhooks,
@@ -44,6 +45,7 @@ PROTECTED_ROUTERS = [
     tasks.contact_router,
     tasks.router,
     webhooks.router,
+    intake.router,
 ]
 
 
