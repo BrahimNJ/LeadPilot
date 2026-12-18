@@ -167,3 +167,16 @@ class WebhookDelivery(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     subscription: Mapped[WebhookSubscription] = relationship()
+
+
+class IntakeRequest(Base):
+    """A lead already taken under an Idempotency-Key, so a retried request isn't counted twice."""
+
+    __tablename__ = "intake_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(100), unique=True)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id", ondelete="CASCADE"))
+    created: Mapped[bool] = mapped_column(Boolean)
+    activity_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
