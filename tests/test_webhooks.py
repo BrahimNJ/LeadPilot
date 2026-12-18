@@ -1,5 +1,7 @@
 import pytest
 
+from app.models import WebhookDelivery
+
 HOOK = {
     "url": "https://n8n.example.com/webhook/leadpilot",
     "events": ["contact.became_hot", "deal.won"],
@@ -132,3 +134,19 @@ def test_deliveries_are_listed_newest_first_and_filtered(client):
     assert [d["id"] for d in listed["items"]] == [second["id"], first["id"]]
     assert delivered.json()["total"] == 0
     assert client.get("/webhooks/9/deliveries").status_code == 404
+
+
+def test_only_a_failed_delivery_can_be_retried(client, session):
+    created = create(client)
+    ping = client.post(f"/webhooks/{created['id']}/ping").json()
+
+    assert client.post(f"/webhooks/deliveries/{ping['id']}/retry").status_code == 409
+
+    delivery = session.get(WebhookDelivery, ping["id"])
+    delivery.status, delivery.attempts = "failed", 6
+    session.commit()
+    retried = client.post(f"/webhooks/deliveries/{ping['id']}/retry")
+
+    assert retried.status_code == 200
+    assert (retried.json()["status"], retried.json()["attempts"]) == ("pending", 0)
+    assert client.post("/webhooks/deliveries/99/retry").status_code == 404
