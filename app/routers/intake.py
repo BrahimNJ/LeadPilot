@@ -2,7 +2,7 @@ from fastapi import APIRouter, Response, status
 from sqlalchemy import func, select
 
 from app.domain.events import EventType
-from app.models import Activity, Contact
+from app.models import Activity, Company, Contact
 from app.routers.deps import SessionDep, flush_or_409
 from app.schemas import ContactOut, LeadIn, LeadReceived
 from app.webhooks.outbox import dump, emit
@@ -12,6 +12,26 @@ router = APIRouter(prefix="/intake", tags=["intake"])
 
 def _find_contact(session: SessionDep, email: str) -> Contact | None:
     return session.scalar(select(Contact).where(func.lower(Contact.email) == email.lower()))
+
+
+def _company(session: SessionDep, lead: LeadIn) -> Company | None:
+    """The company the lead names: found by domain, then by name, or else created."""
+    domain = (lead.company_domain or "").strip().lower().removeprefix("www.") or None
+    if domain:
+        found = session.scalar(select(Company).where(func.lower(Company.domain) == domain))
+    elif lead.company_name:
+        found = session.scalars(
+            select(Company)
+            .where(func.lower(Company.name) == lead.company_name.strip().lower())
+            .order_by(Company.id)
+        ).first()
+    else:
+        return None
+    if found is None:
+        found = Company(name=(lead.company_name or domain or "").strip(), domain=domain)
+        session.add(found)
+        session.flush()
+    return found
 
 
 def _fill_blanks(contact: Contact, lead: LeadIn) -> None:
@@ -43,6 +63,7 @@ def receive_lead(payload: LeadIn, session: SessionDep, response: Response) -> Le
             email=payload.email,
             phone=payload.phone,
             role=payload.role,
+            company=_company(session, payload),
         )
         session.add(contact)
         flush_or_409(session, f"a contact with email {payload.email!r} already exists")
@@ -50,6 +71,8 @@ def receive_lead(payload: LeadIn, session: SessionDep, response: Response) -> Le
     else:
         response.status_code = status.HTTP_200_OK
         _fill_blanks(contact, payload)
+        if contact.company_id is None:
+            contact.company = _company(session, payload)
 
     activity = None
     if payload.message.strip():
