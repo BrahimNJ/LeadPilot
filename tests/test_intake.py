@@ -1,0 +1,71 @@
+from sqlalchemy import select
+
+from app.models import WebhookDelivery
+
+LEAD = {
+    "first_name": "Ines",
+    "last_name": "Garcia",
+    "email": "ines@brightwave.example.org",
+    "role": "Founder",
+    "message": "We need a CRM for 12 people, can we talk next week?",
+    "source": "website",
+}
+
+
+def test_a_new_lead_becomes_a_contact_with_its_message(client):
+    response = client.post("/intake/leads", json=LEAD)
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["created"] is True
+    assert body["contact"]["email"] == LEAD["email"]
+    timeline = client.get(f"/contacts/{body['contact']['id']}/activities").json()["items"]
+    assert [(a["id"], a["kind"], a["subject"]) for a in timeline] == [
+        (body["activity_id"], "note", "Inbound lead (website)")
+    ]
+    assert timeline[0]["body"] == LEAD["message"]
+
+
+def test_a_known_email_adds_to_the_existing_contact(client):
+    first = client.post("/intake/leads", json=LEAD).json()
+
+    again = client.post(
+        "/intake/leads", json={**LEAD, "email": LEAD["email"].upper(), "message": "Any news?"}
+    )
+
+    assert again.status_code == 200
+    assert again.json()["created"] is False
+    assert again.json()["contact"]["id"] == first["contact"]["id"]
+    assert client.get("/contacts").json()["total"] == 1
+    timeline = client.get(f"/contacts/{first['contact']['id']}/activities").json()
+    assert timeline["total"] == 2
+
+
+def test_a_lead_without_a_message_adds_no_note(client):
+    body = client.post("/intake/leads", json={**LEAD, "message": "  "}).json()
+
+    assert body["activity_id"] is None
+
+
+def test_a_lead_is_published_for_workflows(client, session):
+    client.post(
+        "/webhooks",
+        json={
+            "url": "https://n8n.example.com/hook",
+            "events": ["lead.received", "contact.created"],
+        },
+    )
+
+    client.post("/intake/leads", json=LEAD)
+    client.post("/intake/leads", json=LEAD)
+
+    events = [d.payload for d in session.scalars(select(WebhookDelivery).order_by("id"))]
+    assert [e["type"] for e in events] == ["contact.created", "lead.received", "lead.received"]
+    assert [e["data"]["created"] for e in events[1:]] == [True, False]
+    assert events[1]["data"]["source"] == "website"
+    assert events[1]["data"]["message"] == LEAD["message"]
+
+
+def test_an_invalid_lead_is_refused(client):
+    assert client.post("/intake/leads", json={**LEAD, "email": "nope"}).status_code == 422
+    assert client.post("/intake/leads", json={**LEAD, "source": ""}).status_code == 422
