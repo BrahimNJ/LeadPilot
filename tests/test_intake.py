@@ -69,3 +69,19 @@ def test_a_lead_is_published_for_workflows(client, session):
 def test_an_invalid_lead_is_refused(client):
     assert client.post("/intake/leads", json={**LEAD, "email": "nope"}).status_code == 422
     assert client.post("/intake/leads", json={**LEAD, "source": ""}).status_code == 422
+
+
+def test_a_known_contact_is_completed_but_never_overwritten(client):
+    existing = client.post(
+        "/contacts",
+        json={"first_name": "Ines", "last_name": "Garcia", "email": LEAD["email"], "role": "CEO"},
+    ).json()
+
+    client.post(
+        "/intake/leads",
+        json={**LEAD, "first_name": "Mallory", "role": "Intern", "phone": "+33 6 12 34 56 78"},
+    )
+
+    contact = client.get(f"/contacts/{existing['id']}").json()
+    assert (contact["first_name"], contact["role"]) == ("Ines", "CEO")
+    assert contact["phone"] == "+33 6 12 34 56 78"
