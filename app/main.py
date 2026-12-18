@@ -1,13 +1,14 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import __version__, models  # noqa: F401  (registers the tables)
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.db import SessionLocal, engine
 from app.demo import seed_demo
 from app.middleware import (
@@ -31,6 +32,7 @@ from app.routers import (
     webhooks,
 )
 from app.routers.security import ApiKeyDep
+from app.webhooks.worker import run_forever
 
 PROTECTED_ROUTERS = [
     companies.router,
@@ -46,7 +48,7 @@ PROTECTED_ROUTERS = [
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # One line per log record on stdout: Cloud Run sends it to Cloud Logging as is.
     logging.basicConfig(
         level=get_settings().log_level,
@@ -64,7 +66,27 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         with SessionLocal() as session:
             if seed_demo(session):
                 logging.getLogger("leadpilot").info("demo data added")
-    yield
+    async with _webhook_dispatcher(app.state.settings):
+        yield
+
+
+@asynccontextmanager
+async def _webhook_dispatcher(settings: Settings) -> AsyncIterator[None]:
+    """Deliver queued webhooks in the background while the app runs, unless turned off."""
+    if settings.webhook_dispatch_interval <= 0:
+        yield
+        return
+    task = asyncio.create_task(
+        run_forever(
+            settings.webhook_dispatch_interval, SessionLocal, settings.webhook_allow_private_urls
+        )
+    )
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 async def unhandled_error(request: Request, _: Exception) -> JSONResponse:
