@@ -58,14 +58,20 @@ def test_health_stays_open_for_uptime_checks(locked):
     assert locked.get("/health").status_code == 200
 
 
-def test_every_route_but_health_and_the_docs_is_protected(locked):
-    for route in locked.app.routes:
-        path = getattr(route, "path", "")
-        if path in ("/", "/health") or path.startswith(("/docs", "/openapi", "/redoc")):
+def test_every_route_but_health_is_protected(locked):
+    # From the OpenAPI document: `app.routes` nests the included routers, so walking it
+    # would quietly check nothing.
+    paths = locked.app.openapi()["paths"]
+    checked = 0
+    for path, operations in paths.items():
+        if path == "/health":
             continue
-        for method in getattr(route, "methods", set()) - {"HEAD", "OPTIONS"}:
-            response = locked.request(method, re.sub(r"\{\w+\}", "1", path))
-            assert response.status_code == 401, f"{method} {path} is open"
+        for method in operations:
+            response = locked.request(method.upper(), re.sub(r"\{\w+\}", "1", path))
+            assert response.status_code == 401, f"{method.upper()} {path} is open"
+            checked += 1
+
+    assert checked > 40
 
 
 def test_the_docs_offer_both_ways_to_send_a_key(locked):
