@@ -1,0 +1,50 @@
+# LeadPilot, its database and n8n on one machine, to try the workflows in this folder.
+#   docker compose -f integrations/n8n/docker-compose.yml up --build
+# LeadPilot: http://localhost:8080/docs   n8n: http://localhost:5678
+# Setup steps are in integrations/n8n/README.md.
+name: leadpilot-n8n
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: leadpilot
+      POSTGRES_PASSWORD: leadpilot
+      POSTGRES_DB: leadpilot
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leadpilot"]
+      interval: 5s
+      retries: 10
+
+  leadpilot:
+    build: ../..
+    ports: ["8080:8080"]
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql+psycopg://leadpilot:leadpilot@db:5432/leadpilot
+      REQUIRE_API_KEY: "true"
+      # n8n is reached at http://n8n:5678, a private address on this network.
+      WEBHOOK_ALLOW_PRIVATE_URLS: "true"
+      WEBHOOK_DISPATCH_INTERVAL: "5"
+      SEED_DEMO: "true"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports: ["5678:5678"]
+    depends_on: [leadpilot]
+    environment:
+      N8N_SECURE_COOKIE: "false"  # plain http on localhost
+      GENERIC_TIMEZONE: Europe/Paris
+      # The workflows read these with $env, and verify signatures with Node's crypto.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      LEADPILOT_URL: http://leadpilot:8080
+      LEADPILOT_WEBHOOK_SECRET: ${LEADPILOT_WEBHOOK_SECRET:-}
+    volumes: [n8n:/home/node/.n8n]
+
+volumes:
+  db:
+  n8n:
