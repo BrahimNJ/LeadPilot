@@ -93,6 +93,7 @@ Node.js against signatures made by LeadPilot. In Python:
 ```python
 import hashlib, hmac, time
 
+
 def verify(secret: str, header: str, raw_body: bytes) -> bool:
     fields = dict(part.split("=", 1) for part in header.split(","))
     t = int(fields["t"])
