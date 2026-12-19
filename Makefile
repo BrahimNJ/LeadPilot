@@ -1,4 +1,4 @@
-.PHONY: install run test lint format check docker eval migrate migration key
+.PHONY: install run test lint format check docker eval migrate migration key n8n
 
 install:  ## Install the app and the dev tools in the active virtualenv
 	pip install -e ".[dev]"
@@ -36,3 +36,6 @@ key:  ## Create an API key and print it once: make key NAME=n8n
 docker:  ## Build the image and run it in demo mode on http://localhost:8080
 	docker build -t leadpilot .
 	docker run --rm -p 8080:8080 -e DATABASE_URL=sqlite:////tmp/leadpilot.db -e SEED_DEMO=true leadpilot
+
+n8n:  ## Run LeadPilot, PostgreSQL and n8n together (see integrations/n8n/README.md)
+	docker compose -f integrations/n8n/docker-compose.yml up --build
