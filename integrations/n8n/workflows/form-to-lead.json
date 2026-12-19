@@ -1,0 +1,137 @@
+{
+  "name": "LeadPilot: web form to scored lead",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Talk to our sales team",
+        "formDescription": "Tell us about your team and we will get back to you within a day.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "First name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Last name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company"
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks, we will be in touch soon."
+            }
+          }
+        }
+      },
+      "id": "dc6b2f26-b1ef-5d19-8b07-785614d47b46",
+      "name": "Contact form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c3588fd0-b4c9-5e08-a874-310f132caefc"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_URL }}/intake/leads",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "=n8n-form:{{ $execution.id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"first_name\": {{ JSON.stringify($json[\"First name\"]) }},\n  \"last_name\": {{ JSON.stringify($json[\"Last name\"]) }},\n  \"email\": {{ JSON.stringify($json[\"Email\"]) }},\n  \"company_name\": {{ JSON.stringify($json[\"Company\"] || null) }},\n  \"message\": {{ JSON.stringify($json[\"Message\"] || \"\") }},\n  \"source\": \"n8n-form\"\n}",
+        "options": {}
+      },
+      "id": "b062fe41-f201-5872-b9b9-3a465661f85b",
+      "name": "Create the lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadpilot-api-key",
+          "name": "LeadPilot API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_URL }}/contacts/{{ $json.contact.id }}/score",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "f4277384-3fd5-506b-89bc-c32f23f28105",
+      "name": "Score it",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadpilot-api-key",
+          "name": "LeadPilot API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Contact form": {
+      "main": [
+        [
+          {
+            "node": "Create the lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create the lead": {
+      "main": [
+        [
+          {
+            "node": "Score it",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
