@@ -1,0 +1,201 @@
+{
+  "name": "LeadPilot: hot leads to Slack, kick-off task for won deals",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "leadpilot-events",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "fa050d0e-5012-5f81-a6ec-4d338436a6ef",
+      "name": "LeadPilot event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "317cd2d5-25e1-5d55-817b-f8bd91714be9"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Checks that the request comes from LeadPilot: HMAC-SHA256 of \"<t>.<raw body>\" with the\n// webhook's secret, and a timestamp less than 5 minutes old so it can't be replayed.\nconst crypto = require('crypto');\n\nconst secret = $env.LEADPILOT_WEBHOOK_SECRET;\nif (!secret) throw new Error('LEADPILOT_WEBHOOK_SECRET is not set in the n8n environment');\n\nconst headers = $input.first().json.headers;\nconst fields = Object.fromEntries(\n  (headers['x-leadpilot-signature'] || '').split(',').map((part) => part.split('=', 2)),\n);\nconst timestamp = Number(fields.t);\nif (!timestamp || Math.abs(Date.now() / 1000 - timestamp) > 300) {\n  throw new Error('missing or stale signature');\n}\n\n// The exact bytes LeadPilot signed, kept by the Webhook node's \"Raw Body\" option.\nconst raw = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst expected = crypto.createHmac('sha256', secret).update(`${timestamp}.`).update(raw).digest('hex');\nconst given = Buffer.from(fields.v1 || '');\nif (given.length !== expected.length || !crypto.timingSafeEqual(given, Buffer.from(expected))) {\n  throw new Error('bad signature');\n}\n\n// The event itself: { id, type, created_at, data }.\nreturn [{ json: JSON.parse(raw.toString('utf8')) }];\n"
+      },
+      "id": "ed4305de-4cbf-5273-9100-9b95f14c0200",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6b529953-d5fb-5f22-80f1-77d85253d1d1",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "contact.became_hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hot lead"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c7da8f36-c059-51b3-bfc1-8b011363f11b",
+                    "leftValue": "={{ $json.type }}",
+                    "rightValue": "deal.won",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "deal won"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8fcdc1bc-2039-5964-9a15-359f50e59fb6",
+      "name": "Route by event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "=:fire: *{{ $json.data.contact.first_name }} {{ $json.data.contact.last_name }}*{{ $json.data.contact.role ? ' (' + $json.data.contact.role + ')' : '' }} is now a hot lead: {{ $json.data.lead.score }}/100\n• {{ $json.data.lead.reasons.join('\\n• ') }}\nPrevious score: {{ $json.data.previous_score ?? 'none' }}",
+        "otherOptions": {}
+      },
+      "id": "31faef75-6f04-50bb-84f0-81e3a82c9ba9",
+      "name": "Tell sales on Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        -120
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slack",
+          "name": "Slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_URL }}/contacts/{{ $json.data.deal.contact_id }}/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"title\": {{ JSON.stringify(\"Kick-off call: \" + $json.data.deal.title) }},\n  \"due_date\": \"{{ $now.plus({ days: 3 }).toISODate() }}\",\n  \"deal_id\": {{ $json.data.deal.id }}\n}",
+        "options": {}
+      },
+      "id": "b5585163-46be-5b99-ac05-a3d181e9aaf4",
+      "name": "Create kick-off task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        120
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadpilot-api-key",
+          "name": "LeadPilot API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "LeadPilot event": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Route by event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by event": {
+      "main": [
+        [
+          {
+            "node": "Tell sales on Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create kick-off task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
