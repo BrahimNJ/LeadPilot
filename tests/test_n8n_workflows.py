@@ -2,13 +2,19 @@
 
 import json
 import re
+import shutil
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from app.domain.events import EventType
 from app.main import create_app
+from app.models import WebhookDelivery
 from app.schemas import LeadIn, TaskIn
+from app.webhooks.dispatcher import body_of
+from app.webhooks.signing import sign
 
 WORKFLOWS = sorted((Path(__file__).parent.parent / "integrations/n8n/workflows").glob("*.json"))
 EXPRESSION = re.compile(r"\{\{.*?\}\}")
@@ -89,3 +95,71 @@ def test_switches_route_on_events_that_exist():
 def test_event_webhooks_keep_the_raw_body_for_the_signature():
     for workflow, node in nodes_of("n8n-nodes-base.webhook"):
         assert node["parameters"]["options"]["rawBody"] is True, workflow
+
+
+# The Code node runs in n8n's Node.js; this runs the same code in plain Node, with stand-ins
+# for what n8n provides ($env, $input and the binary helper).
+HARNESS = """
+const [code, secret, header, raw] = process.argv.slice(1);
+const $env = { LEADPILOT_WEBHOOK_SECRET: secret };
+const $input = { first: () => ({ json: { headers: { 'x-leadpilot-signature': header } } }) };
+const helpers = { getBinaryDataBuffer: async () => Buffer.from(raw, 'utf8') };
+const run = new Function('$env', '$input', 'require', `return (async () => {${code}})();`);
+run.call({ helpers }, $env, $input, require)
+  .then((out) => console.log(JSON.stringify(out)))
+  .catch((err) => { console.log(JSON.stringify({ error: err.message })); });
+"""
+
+
+def verify_in_node(secret, header, raw):
+    code = next(
+        node["parameters"]["jsCode"]
+        for _, node in nodes_of("n8n-nodes-base.code")
+        if node["name"] == "Verify signature"
+    )
+    result = subprocess.run(
+        [NODE, "-e", HARNESS, code, secret, header, raw],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    return json.loads(result.stdout)
+
+
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
+
+
+@needs_node
+def test_the_n8n_check_accepts_what_leadpilot_signs():
+    delivery = WebhookDelivery(
+        payload={"id": "e1", "type": "deal.won", "data": {"deal": {"id": 3}}}
+    )
+    raw = body_of(delivery).decode()
+    header = sign("whsec_shared", raw.encode(), int(time.time()))
+
+    [item] = verify_in_node("whsec_shared", header, raw)
+
+    assert item["json"]["type"] == "deal.won"
+    assert item["json"]["data"] == {"deal": {"id": 3}}
+
+
+@needs_node
+@pytest.mark.parametrize(
+    ("secret", "age", "tamper", "error"),
+    [
+        ("whsec_other", 0, False, "bad signature"),
+        ("whsec_shared", 0, True, "bad signature"),
+        ("whsec_shared", 600, False, "stale"),
+        ("", 0, False, "not set"),
+    ],
+    ids=["wrong secret", "changed body", "replayed", "no secret"],
+)
+def test_the_n8n_check_refuses_anything_else(secret, age, tamper, error):
+    raw = '{"data":{},"id":"e1","type":"deal.won"}'
+    header = sign("whsec_shared", raw.encode(), int(time.time()) - age)
+
+    result = verify_in_node(secret, header, raw.replace("won", "lost") if tamper else raw)
+
+    assert error in result["error"]
