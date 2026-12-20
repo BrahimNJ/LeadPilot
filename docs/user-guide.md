@@ -218,6 +218,69 @@ Claude answers from the same data.
 
 `win_rate` is won / (won + lost). It is `null` until a deal is closed.
 
+## Leads from a form or a workflow
+
+`POST /intake/leads` is the door for leads that don't come from a salesperson: a website
+form, a Typeform, an n8n workflow.
+
+```bash
+curl -X POST localhost:8000/intake/leads -H "content-type: application/json" \
+  -H "Idempotency-Key: typeform:resp_8f2k" \
+  -d '{"first_name": "Ines", "last_name": "Garcia", "email": "ines@brightwave.example.org", "company_domain": "brightwave.example.org", "message": "We need a CRM for 12 people", "source": "typeform"}'
+```
+
+- The email decides: a new one creates the contact (`201`), a known one adds to it (`200`).
+  A form never overwrites what the CRM holds; it only fills empty fields.
+- The company is found by domain, then by name, or created. A contact who already has a
+  company keeps it.
+- The message becomes a `note` on the timeline, and `lead.received` is published.
+- With an `Idempotency-Key`, the same request sent again returns the first answer with an
+  `Idempotent-Replayed: true` header, and changes nothing. Use the form submission ID.
+
+## Webhooks
+
+A webhook sends CRM events to a URL as they happen, for instance to an n8n workflow. The
+[n8n integration](../integrations/n8n/README.md) has ready-made workflows.
+
+```bash
+curl -X POST localhost:8000/webhooks -H "content-type: application/json" \
+  -d '{"url": "https://n8n.example.com/webhook/leadpilot", "events": ["contact.became_hot", "deal.won"], "description": "Hot leads to Slack"}'
+```
+
+The answer holds the `secret`: keep it, it is shown only now. Every delivery is a `POST` of
+`{"id", "type", "created_at", "data"}`, signed in `X-LeadPilot-Signature`; how to check it is
+in the [n8n guide](../integrations/n8n/README.md#the-signature).
+
+| Event | When | `data` |
+| --- | --- | --- |
+| `contact.created` | A contact is added, by hand or by intake | `contact` |
+| `contact.scored` | Every copilot score | `contact_id`, `lead`, `previous_score`, `model` |
+| `contact.became_hot` | A score turns hot, not when it stays hot | Same, plus `contact` |
+| `deal.created` | A deal is added | `deal` |
+| `deal.stage_changed` | Any move, including won and lost | `deal`, `previous_stage` |
+| `deal.won`, `deal.lost` | The deal closes | `deal`, `previous_stage` |
+| `task.created`, `task.completed` | A task is added, or done for the first time | `task` |
+| `lead.received` | `POST /intake/leads` | `contact`, `created`, `activity_id`, `source`, `message` |
+
+Records in `data` have the same shape as the API returns them, email addresses included.
+
+| I want to | Call |
+| --- | --- |
+| Check the URL answers | `POST /webhooks/1/ping` |
+| See what was sent and how it went | `GET /webhooks/1/deliveries?status=failed` |
+| Send a failed delivery again | `POST /webhooks/deliveries/7/retry` |
+| Pause it | `PUT /webhooks/1` with `"active": false`: new events skip it, queued ones wait |
+| Change the secret | `POST /webhooks/1/rotate-secret` |
+| Send what is due right now | `POST /webhooks/dispatch` |
+
+A delivery succeeds on any `2xx`. Otherwise it is tried again after 1 minute, 5 minutes,
+30 minutes, 2 hours and 12 hours, then marked `failed`. Redirects are not followed. Since a
+receiver may get an event twice, the `id` (also in `X-LeadPilot-Delivery`) is there to drop
+duplicates.
+
+The URL must be `https` and must not point to this machine or a private network. To reach
+n8n on `localhost`, set `WEBHOOK_ALLOW_PRIVATE_URLS=true` locally.
+
 ## When something goes wrong
 
 Errors are JSON with a `detail` field.
@@ -226,7 +289,7 @@ Errors are JSON with a `detail` field.
 | --- | --- | --- |
 | `401` | No API key, or an unknown or revoked one | Send a valid key, see [API keys](#api-keys) |
 | `404` | The record doesn't exist | Check the ID |
-| `409` | The email or domain is already used | Find the existing record |
+| `409` | The email or domain is already used, or the delivery isn't failed | Read `detail` |
 | `411` | The body was sent in chunks | Send a normal body with its length |
 | `413` | The body is too large (1 MB by default) | Send less |
 | `422` | Invalid data, a refused pipeline move, or the AI declined | Read `detail` |
