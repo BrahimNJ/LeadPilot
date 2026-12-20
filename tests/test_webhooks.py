@@ -150,3 +150,11 @@ def test_only_a_failed_delivery_can_be_retried(client, session):
     assert retried.status_code == 200
     assert (retried.json()["status"], retried.json()["attempts"]) == ("pending", 0)
     assert client.post("/webhooks/deliveries/99/retry").status_code == 404
+
+
+def test_webhooks_can_be_turned_off(client_with):
+    client = client_with(WEBHOOKS_ENABLED="false")
+
+    assert client.post("/webhooks", json=HOOK).status_code == 404
+    assert not any(p.startswith("/webhooks") for p in client.app.openapi()["paths"])
+    assert client.get("/contacts").status_code == 200
