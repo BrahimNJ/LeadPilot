@@ -44,7 +44,6 @@ PROTECTED_ROUTERS = [
     stats.router,
     tasks.contact_router,
     tasks.router,
-    webhooks.router,
     intake.router,
 ]
 
@@ -75,7 +74,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 @asynccontextmanager
 async def _webhook_dispatcher(settings: Settings) -> AsyncIterator[None]:
     """Deliver queued webhooks in the background while the app runs, unless turned off."""
-    if settings.webhook_dispatch_interval <= 0:
+    if not settings.webhooks_enabled or settings.webhook_dispatch_interval <= 0:
         yield
         return
     task = asyncio.create_task(
@@ -132,6 +131,8 @@ def create_app() -> FastAPI:
     guard = [ApiKeyDep] if settings.require_api_key else []
     for router in PROTECTED_ROUTERS:
         app.include_router(router, dependencies=guard)
+    if settings.webhooks_enabled:
+        app.include_router(webhooks.router, dependencies=guard)
     return app
 
 

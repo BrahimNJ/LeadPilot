@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Refuse requests without a valid API key (created with `python -m app.cli keys create`).
     # Off by default so the public demo and a fresh local install open without one.
     require_api_key: bool = False
+    # Off: no /webhooks endpoints and no dispatcher, as on the public demo, where anyone
+    # could otherwise make the server call any URL.
+    webhooks_enabled: bool = True
     # Let webhooks target http:// and private addresses, such as n8n on localhost. Leave it
     # off on a server: a webhook could otherwise make it call its own internal network.
     webhook_allow_private_urls: bool = False
