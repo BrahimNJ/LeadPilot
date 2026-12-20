@@ -16,13 +16,18 @@ flowchart LR
     routers --> port{{Copilot protocol}}
     port --> offline[Offline rules]
     port --> claude[Claude API]
+    routers --> outbox[(Webhook outbox)]
+    dispatcher[Dispatcher] --> outbox
+    dispatcher --> receivers[n8n and other receivers]
 ```
 
 | Folder | Role | Depends on |
 | --- | --- | --- |
 | `app/domain/` | Business rules | Nothing: plain Python |
 | `app/ai/` | The copilot and what the model reads | Domain, models |
+| `app/webhooks/` | Events: queued, signed, delivered | Domain, models |
 | `app/routers/` | HTTP endpoints | Everything above |
+| `app/migrations/` | Alembic migrations of the schema | Models |
 | `app/models.py` | Database tables | SQLAlchemy |
 | `app/schemas.py` | What goes in and out of the API | Pydantic |
 | `app/middleware.py` | Checks applied to every request | FastAPI |
@@ -35,6 +40,7 @@ Take `POST /deals/1/stage`. Going through the layers from the outside in:
 2. **Request ID**: reuses a harmless incoming `X-Request-ID` or creates one, then logs the
    method, path, status and duration.
 3. **Security headers** are added to the response.
+   With `REQUIRE_API_KEY` on, the key is checked once the route is matched (`401` without one).
 4. **Rate limit**, if enabled. Over the limit, the request stops here with a `429`.
 5. **Body limit**: a body that is too large stops here with a `413`.
 6. **FastAPI** matches the route and validates the input against a schema (`422` if invalid).
@@ -94,6 +100,46 @@ deals, activities and tasks are removed (`CASCADE`), and a deleted deal's tasks 
 connection, which `build_engine` does.
 
 Amounts are whole euros: deal sizes are estimates, so cents would be false precision.
+
+Four more tables sit beside the CRM: `api_keys` (a hash and a prefix per key),
+`webhook_subscriptions`, `webhook_deliveries` (the outbox, deleted with their subscription)
+and `intake_requests` (the idempotency keys of `POST /intake/leads`).
+
+The schema is changed only through Alembic migrations in `app/migrations/versions/`, applied
+at startup. CI applies them to an empty database and fails if they differ from the models.
+
+## Webhooks
+
+```mermaid
+sequenceDiagram
+    participant R as Router
+    participant DB as Database
+    participant D as Dispatcher
+    participant N as Receiver (n8n)
+    R->>DB: change + one delivery per subscriber, one transaction
+    loop every WEBHOOK_DISPATCH_INTERVAL seconds
+        D->>DB: claim due deliveries for 2 minutes
+        D->>D: check the URL and what its host resolves to
+        D->>N: POST, signed with the subscription's secret
+        N-->>D: 2xx, or an error
+        D->>DB: delivered, or the next attempt time
+    end
+```
+
+- **The outbox.** `emit()` adds the deliveries to the session of the change that caused them,
+  so they are committed together or not at all. A crash after the commit loses nothing: the
+  deliveries are still in the table. The reasoning is in
+  [ADR 0004](adr/0004-webhooks-through-an-outbox.md).
+- **The claim.** The dispatcher pushes `next_attempt_at` two minutes ahead before sending, so
+  a second instance doesn't send the same delivery; on PostgreSQL it also skips rows another
+  dispatcher has locked. If it dies mid-way, the delivery comes back after the lease.
+- **Retries.** After a failure: 1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours, then
+  `failed`. Delivery is at least once; the event ID lets a receiver drop duplicates.
+- **SSRF.** A URL must be `https`, and its host must not be this machine or a private address,
+  checked when the webhook is saved and again, after DNS resolution, before each send.
+  Redirects are not followed.
+- **The signature.** `t=<time>,v1=<HMAC-SHA256 of "t.body">`, the scheme Stripe uses: the
+  timestamp in the signed message lets a receiver refuse replays.
 
 ## Pipeline rules
 
