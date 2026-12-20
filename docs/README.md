@@ -7,6 +7,7 @@
 | See every setting | [Configuration](configuration.md) |
 | Measure the quality of the AI scores | [Evaluation](evaluation.md) |
 | Deploy it | [Deployment on Cloud Run](deploy-gcp.md) |
+| Connect n8n | [LeadPilot with n8n](../integrations/n8n/README.md) |
 | Report a security problem | [Security policy](../SECURITY.md) |
 | Contribute | [Contributing guide](../CONTRIBUTING.md) |
 
@@ -15,3 +16,5 @@
 1. [A narrow boundary between the CRM and the language model](adr/0001-copilot-boundary.md)
 2. [A public demo on SQLite, with no database server](adr/0002-public-demo-on-sqlite.md)
 3. [An in-memory rate limiter](adr/0003-in-memory-rate-limit.md)
+4. [Webhooks through an outbox table](adr/0004-webhooks-through-an-outbox.md)
+5. [API keys, stored as a hash](adr/0005-api-keys.md)
