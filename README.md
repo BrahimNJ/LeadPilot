@@ -25,6 +25,25 @@ Around it is a regular CRM: companies, contacts, a deals pipeline that only move
 (`lead → qualified → proposal → negotiation → won / lost`), a timeline of calls, emails and
 meetings, follow-up tasks with an agenda, CSV exports and a sales overview.
 
+## Automations with n8n
+
+LeadPilot publishes what happens in the CRM as signed webhooks (`contact.became_hot`,
+`deal.won`, `task.completed`, ...) and takes leads in from forms with `POST /intake/leads`.
+[`integrations/n8n/`](integrations/n8n/) has three ready-to-import workflows and a Compose
+file that runs LeadPilot, PostgreSQL and n8n together:
+
+- a lead turning hot is posted to Slack with the copilot's reasons;
+- a won deal gets a kick-off task three days later;
+- a web form creates the lead, links its company and scores it;
+- every weekday morning, the overdue tasks go out by email.
+
+Events are written to an outbox table in the same transaction as the change, so none is
+lost or sent for a change that was rolled back. Deliveries are signed with HMAC-SHA256,
+retried 5 times over about 15 hours, and refused for private addresses (SSRF). The tests
+run the n8n signature check in Node.js against signatures made by LeadPilot, and check that
+every HTTP node calls a real endpoint. Details in
+[ADR 0004](docs/adr/0004-webhooks-through-an-outbox.md).
+
 ## How I know the scores are any good
 
 The tests check that the copilot works. To check that its answers are right, there is an
@@ -111,12 +130,16 @@ Docker · GitHub Actions · Google Cloud Run
 ```text
 app/
 ├── ai/          # the copilot: Claude, offline rules, what the model reads
-├── domain/      # business rules (pipeline stages, task due dates)
+├── domain/      # business rules (pipeline stages, task due dates, event types)
+├── webhooks/    # outbox, signature, SSRF checks, dispatcher
+├── migrations/  # Alembic migrations
 ├── routers/     # HTTP endpoints
 ├── models.py    # database tables
+├── cli.py       # admin commands: API keys
 └── main.py      # application setup
+integrations/n8n/  # workflows and a Compose file for n8n
 evals/           # copilot evaluation: datasets, runner, metrics, reports
-tests/           # 131 tests, no network needed
+tests/           # 250 tests, no network needed
 docs/            # user guide, how it works, configuration, deployment, decisions
 ```
 
@@ -132,9 +155,9 @@ audits the dependencies, and builds the Docker image and checks that it starts.
 ## Security
 
 The public demo runs with a rate limit, request size limits, security headers, generic error
-messages and a service account with no permissions. There is no authentication yet, so a
-deployment with real data must stay private. Details and known limits in
-[SECURITY.md](SECURITY.md).
+messages, a service account with no permissions, and no webhooks. API keys are off there; a
+deployment with real data must turn them on (`REQUIRE_API_KEY=true`) or stay private. Details
+and known limits in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
@@ -142,11 +165,12 @@ deployment with real data must stay private. Details and known limits in
 - [How it works](docs/how-it-works.md): architecture, data model, pipeline, copilot
 - [Evaluation](docs/evaluation.md): what the eval measures and how to read it
 - [Configuration](docs/configuration.md) and [deployment on Cloud Run](docs/deploy-gcp.md)
+- [LeadPilot with n8n](integrations/n8n/README.md): webhooks, workflows and their signature
 
 ## What's next
 
-- Authentication
-- Database migrations with Alembic
+- Roles and read-only API keys
+- A cleanup job for old webhook deliveries
 - Evaluate the summaries and email drafts too, not only the scores
 - A web interface for sales teams
 
