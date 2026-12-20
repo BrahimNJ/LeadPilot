@@ -84,8 +84,35 @@ gcloud run deploy leadpilot \
 `--cpu-boost` gives the instance extra CPU while it starts, which shortens the wait for the
 first request after an idle period.
 
-`--no-allow-unauthenticated` keeps the API private until authentication lands in the app:
-call it with an identity token.
+`--no-allow-unauthenticated` keeps the API behind Google's IAM: call it with an identity
+token. To let tools such as n8n call it with an API key instead, add `REQUIRE_API_KEY=true`
+to `--set-env-vars`, deploy with `--allow-unauthenticated`, and create a key from a machine
+that reaches the database, for instance through the Cloud SQL Auth Proxy:
+
+```bash
+DATABASE_URL="postgresql+psycopg://...@127.0.0.1:5432/leadpilot" python -m app.cli keys create n8n
+```
+
+The migrations run at startup. With `--max-instances` above 1, two instances can start at
+once: run `alembic upgrade head` before the deploy and set `RUN_MIGRATIONS=false`.
+
+## Webhooks
+
+The dispatcher runs inside the instance, between requests. With Cloud Run's default
+request-based billing the CPU is throttled outside requests, so deliveries would stall while
+nobody calls the API. Pick one:
+
+- **A scheduler** (recommended at low volume): set `WEBHOOK_DISPATCH_INTERVAL=0`, and have
+  Cloud Scheduler call `POST /webhooks/dispatch` every minute with an API key.
+
+  ```bash
+  gcloud scheduler jobs create http leadpilot-webhooks --location="$REGION" \
+    --schedule="* * * * *" --http-method=POST --uri="$URL/webhooks/dispatch" \
+    --headers="X-API-Key=lp_..."
+  ```
+
+- **Instance-based billing**: deploy with `--no-cpu-throttling --min-instances=1`, and the
+  loop keeps running. Simpler, but the instance is billed all the time.
 
 ## 4. Check it
 
@@ -119,7 +146,7 @@ gcloud iam service-accounts create leadpilot-demo-runtime --display-name="LeadPi
 gcloud run deploy leadpilot-demo \
   --image="$IMAGE" --region="$REGION" \
   --service-account="leadpilot-demo-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
-  --set-env-vars=DATABASE_URL=sqlite:////tmp/leadpilot.db,SEED_DEMO=true,RATE_LIMIT_PER_MINUTE=120,TRUST_FORWARDED_FOR=true \
+  --set-env-vars=DATABASE_URL=sqlite:////tmp/leadpilot.db,SEED_DEMO=true,RATE_LIMIT_PER_MINUTE=120,TRUST_FORWARDED_FOR=true,WEBHOOKS_ENABLED=false \
   --min-instances=0 --max-instances=1 --memory=512Mi --cpu-boost \
   --allow-unauthenticated
 ```
@@ -132,5 +159,6 @@ What to know about this mode:
   `--max-instances=1` keeps every visitor on the same data.
 - **No API key, no AI bill.** Without `ANTHROPIC_API_KEY` the copilot answers with its
   offline rules, so a public URL can't run up a Claude bill.
-- **Anyone can write.** There is no authentication yet: don't put real data in it.
+- **Anyone can write.** API keys are off: don't put real data in it.
+- **No webhooks.** `WEBHOOKS_ENABLED=false`, or any visitor could make the demo call any URL.
 - **Requests are limited.** 120 per minute and per client; beyond that the API answers `429`.
