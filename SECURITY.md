@@ -15,6 +15,9 @@ Only the latest release is supported.
 - Limits request body size, and optionally requests per client (`RATE_LIMIT_PER_MINUTE`)
 - Treats CRM content as data in copilot prompts (see [ADR 0001](docs/adr/0001-copilot-boundary.md))
 - Runs in the container as a non-root user
+- Webhooks: refuses URLs to this machine or a private network, at creation and after DNS
+  resolution before each send (`WEBHOOK_ALLOW_PRIVATE_URLS` lifts this for local use), follows
+  no redirects, and signs each delivery with an HMAC-SHA256 of a timestamp and the body
 - Checks an API key on every request but `/health` when `REQUIRE_API_KEY` is on. Keys are
   256 random bits, stored as a SHA-256 hash, shown once at creation, and can be revoked
 
@@ -24,5 +27,10 @@ Only the latest release is supported.
   real data must set `REQUIRE_API_KEY=true`, or stay private
   (`--no-allow-unauthenticated`, as in the [deployment guide](docs/deploy-gcp.md)).
 - Every key has full access: there are no roles or read-only keys yet.
+- Webhook secrets are stored readable, as they must be to sign; database access reveals them.
+  A leaked secret is replaced with `POST /webhooks/{id}/rotate-secret`.
+- The DNS check and the connection are two lookups, so a host that changes its address in
+  between (DNS rebinding) could still reach a private address. Keep internal services behind
+  their own authentication.
 - The rate limiter counts per process, so with several instances the limit is per instance.
 - The public demo holds sample data only. Anyone can edit it, and it resets regularly.
