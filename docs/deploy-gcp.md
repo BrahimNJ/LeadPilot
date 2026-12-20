@@ -103,7 +103,8 @@ request-based billing the CPU is throttled outside requests, so deliveries would
 nobody calls the API. Pick one:
 
 - **A scheduler** (recommended at low volume): set `WEBHOOK_DISPATCH_INTERVAL=0`, and have
-  Cloud Scheduler call `POST /webhooks/dispatch` every minute with an API key.
+  Cloud Scheduler call `POST /webhooks/dispatch` every minute with an API key (`$URL` is
+  the service URL, read as in [step 4](#4-check-it)).
 
   ```bash
   gcloud scheduler jobs create http leadpilot-webhooks --location="$REGION" \
