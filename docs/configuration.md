@@ -14,6 +14,9 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 | `RATE_LIMIT_PER_MINUTE` | `0` | Requests per client and per minute. `0` turns it off |
 | `TRUST_FORWARDED_FOR` | `false` | Identify clients by the last `X-Forwarded-For` entry |
 | `REQUIRE_API_KEY` | `false` | Refuse requests without a valid API key, except `/health` |
+| `WEBHOOKS_ENABLED` | `true` | Serve `/webhooks` and deliver events. `false` on a public demo |
+| `WEBHOOK_DISPATCH_INTERVAL` | `10` | Seconds between two background deliveries. `0`: only `POST /webhooks/dispatch` |
+| `WEBHOOK_ALLOW_PRIVATE_URLS` | `false` | Let webhooks use `http://` and private addresses, such as a local n8n |
 | `RUN_MIGRATIONS` | `true` | Apply the database migrations at startup |
 | `SEED_DEMO` | `false` | Add sample records to an empty database at startup |
 
@@ -25,6 +28,9 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 - Keep `ANTHROPIC_API_KEY` and any database password in a secret manager in production.
 - Set `TRUST_FORWARDED_FOR=true` only behind a proxy that appends the client address, as Cloud
   Run does. Otherwise a client could pick its own identity.
+- Keep `WEBHOOK_ALLOW_PRIVATE_URLS` off on a server: with it on, anyone who can create a
+  webhook can make LeadPilot call addresses on its own network, such as a cloud metadata
+  service.
 - `CORS_ORIGINS` takes full origins, for example `["https://app.example.com"]`.
 
 ## Database migrations
