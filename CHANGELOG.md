@@ -6,11 +6,15 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Security
 
 - CRM text is escaped before it is placed in the copilot prompt, so a note can no longer
   close the record with a fake tag and inject a "system" rule. Found by the prompt
   injection eval (`inject-02`)
+- `WEBHOOKS_ENABLED=false` removes the webhook endpoints, as on the public demo, where any
+  visitor could otherwise make the server call any URL
 
 ### Added
 
@@ -19,6 +23,9 @@ All notable changes to LeadPilot. The format follows
   `POST /webhooks`. Events are queued in the same transaction as the change (outbox), signed
   with HMAC-SHA256, delivered in the background with 6 attempts over about 15 hours, and can
   be listed, pinged, retried and dispatched on demand. URLs to private networks are refused
+- An n8n integration in `integrations/n8n/`: three workflows (hot leads to Slack and a
+  kick-off task for won deals, a web form to a scored lead, a daily digest of overdue tasks)
+  and a Compose file running LeadPilot, PostgreSQL and n8n
 - `POST /intake/leads` takes a lead from a form or a workflow: finds the contact by email or
   creates it, links its company by domain or name, keeps the message as a note, publishes
   `lead.received`, and honours an `Idempotency-Key` header
@@ -34,6 +41,11 @@ All notable changes to LeadPilot. The format follows
   latency and cost
 - `POST /tasks/{id}/snooze` pushes a task back by 1 to 90 days, counting from today for a
   late or undated task (#56)
+
+### Changed
+
+- The schema is created by the migrations instead of `create_all` at startup
+- `httpx` is now a runtime dependency, used to deliver webhooks
 
 ## [0.5.0] - 2026-11-17
 
@@ -115,6 +127,7 @@ First release: companies, contacts, a forward-only deals pipeline, an activity t
 and a Claude copilot for lead scoring, relationship summaries and follow-up drafts, with
 an offline fallback. Container image and Cloud Run deployment guide.
 
+[0.6.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.2.0...v0.3.0
