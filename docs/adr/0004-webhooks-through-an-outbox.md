@@ -37,4 +37,5 @@ runs it on demand for a scheduler.
 - On Cloud Run with request-based billing, the CPU is throttled between requests and the
   in-process loop stalls. A scheduler calling `/webhooks/dispatch`, or instance-based billing,
   fixes that ([deployment guide](../deploy-gcp.md#webhooks)).
-- The table grows with every event. Old delivered rows will need a cleanup job.
+- The table grows with every event. Delivered and failed rows are deleted after
+  `WEBHOOK_RETENTION_DAYS` (added in 0.6.1); pending ones are kept until they go out.
