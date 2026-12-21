@@ -79,7 +79,10 @@ async def _webhook_dispatcher(settings: Settings) -> AsyncIterator[None]:
         return
     task = asyncio.create_task(
         run_forever(
-            settings.webhook_dispatch_interval, SessionLocal, settings.webhook_allow_private_urls
+            settings.webhook_dispatch_interval,
+            SessionLocal,
+            settings.webhook_allow_private_urls,
+            keep_days=settings.webhook_retention_days,
         )
     )
     try:

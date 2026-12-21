@@ -55,8 +55,8 @@ def test_the_loop_keeps_going_after_an_error(monkeypatch):
 def test_the_app_runs_the_loop_only_when_an_interval_is_set(monkeypatch):
     started = []
 
-    async def fake_loop(interval, open_session, allow_private):
-        started.append(interval)
+    async def fake_loop(interval, open_session, allow_private, keep_days):
+        started.append((interval, keep_days))
         await asyncio.Event().wait()
 
     monkeypatch.setattr(app.main, "run_forever", fake_loop)
@@ -71,4 +71,4 @@ def test_the_app_runs_the_loop_only_when_an_interval_is_set(monkeypatch):
         finally:
             get_settings.cache_clear()
 
-    assert started == [2.5]
+    assert started == [(2.5, 30)]
