@@ -1,4 +1,4 @@
-"""Admin commands: `python -m app.cli keys create|list|revoke`."""
+"""Admin commands: `python -m app.cli keys create|list|revoke` and `webhooks prune`."""
 
 import argparse
 import sys
@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import create_key, revoke_key
-from app.models import ApiKey
+from app.models import ApiKey, utcnow
+from app.webhooks.cleanup import prune_deliveries
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -22,13 +23,21 @@ def _parser() -> argparse.ArgumentParser:
     keys.add_parser("list", help="list the keys, without their secret")
     revoke = keys.add_parser("revoke", help="revoke a key by its id")
     revoke.add_argument("id", type=int)
+    webhooks = groups.add_parser("webhooks", help="maintain webhook deliveries").add_subparsers(
+        dest="action", required=True
+    )
+    prune = webhooks.add_parser("prune", help="delete old delivered and failed deliveries")
+    prune.add_argument("--days", type=int, default=30, help="keep this many days (default 30)")
     return parser
 
 
 def run(argv: Sequence[str], open_session: Callable[[], Session]) -> int:
     args = _parser().parse_args(argv)
     with open_session() as session:
-        if args.action == "create":
+        if args.group == "webhooks":
+            count = prune_deliveries(session, args.days, utcnow())
+            print(f"{count} deliveries deleted.")
+        elif args.action == "create":
             new = create_key(session, args.name)
             print(f"Key {new.record.id} ({new.record.name}) created. Copy it now, it is not")
             print("stored and cannot be shown again:")
