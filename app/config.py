@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Seconds between two runs of the in-process webhook dispatcher. 0 turns it off, for
     # instance when a scheduler calls POST /webhooks/dispatch instead.
     webhook_dispatch_interval: float = 10.0
+    # Days a delivered or failed webhook delivery is kept, for its history. 0 keeps them all.
+    webhook_retention_days: int = 30
     # Apply the database migrations at startup.
     run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
