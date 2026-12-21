@@ -2,13 +2,14 @@ import os
 from collections.abc import Iterator
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine, inspect, text
 
 from app import models  # noqa: F401  (registers the tables)
 from app.db import Base, build_engine
-from app.migrations import migrate
+from app.migrations import alembic_config, migrate
 
 
 @pytest.fixture
@@ -73,3 +74,16 @@ def test_an_empty_database_gets_every_table(engine):
     migrate(engine)
 
     assert set(LEGACY_TABLES) <= set(inspect(engine).get_table_names())
+
+
+def test_every_migration_can_be_undone(engine):
+    migrate(engine)
+    config = alembic_config()
+
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "base")
+
+    assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+    migrate(engine)
+    assert schema_differences(engine) == []
