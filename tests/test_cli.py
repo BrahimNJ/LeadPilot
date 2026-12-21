@@ -1,9 +1,11 @@
 from contextlib import nullcontext
+from datetime import timedelta
 
 import pytest
 
 from app.auth import find_key
 from app.cli import run
+from app.models import WebhookDelivery, WebhookSubscription, utcnow
 
 
 @pytest.fixture
@@ -48,3 +50,27 @@ def test_revoke_disables_the_key(cli, session, capsys):
 def test_revoking_an_unknown_key_fails(cli, capsys):
     assert cli("keys", "revoke", "42") == 1
     assert "no key with id 42" in capsys.readouterr().err
+
+
+def test_webhooks_prune_deletes_old_finished_deliveries(cli, session, capsys):
+    sub = WebhookSubscription(url="https://n8n.example.com/h", events=["deal.won"], secret="s")
+    session.add(sub)
+    session.commit()
+    old = utcnow() - timedelta(days=10)
+    for status in ("delivered", "pending"):
+        session.add(
+            WebhookDelivery(
+                subscription_id=sub.id,
+                event_id=status,
+                event="deal.won",
+                payload={},
+                status=status,
+                created_at=old,
+            )
+        )
+    session.commit()
+
+    assert cli("webhooks", "prune", "--days", "7") == 0
+
+    assert "1 deliveries deleted." in capsys.readouterr().out
+    assert [d.status for d in session.query(WebhookDelivery)] == ["pending"]
