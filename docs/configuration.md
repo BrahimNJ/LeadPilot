@@ -16,6 +16,7 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 | `REQUIRE_API_KEY` | `false` | Refuse requests without a valid API key, except `/health` |
 | `WEBHOOKS_ENABLED` | `true` | Serve `/webhooks` and deliver events. `false` on a public demo |
 | `WEBHOOK_DISPATCH_INTERVAL` | `10` | Seconds between two background deliveries. `0`: only `POST /webhooks/dispatch` |
+| `WEBHOOK_RETENTION_DAYS` | `30` | Days delivered and failed deliveries are kept. `0`: forever |
 | `WEBHOOK_ALLOW_PRIVATE_URLS` | `false` | Let webhooks use `http://` and private addresses, such as a local n8n |
 | `RUN_MIGRATIONS` | `true` | Apply the database migrations at startup |
 | `SEED_DEMO` | `false` | Add sample records to an empty database at startup |

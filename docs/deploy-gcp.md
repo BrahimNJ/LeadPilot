@@ -112,6 +112,9 @@ nobody calls the API. Pick one:
     --headers="X-API-Key=lp_..."
   ```
 
+  The background loop also deletes old deliveries; without it, run
+  `python -m app.cli webhooks prune` from time to time, for instance as a Cloud Run job.
+
 - **Instance-based billing**: deploy with `--no-cpu-throttling --min-instances=1`, and the
   loop keeps running. Simpler, but the instance is billed all the time.
 

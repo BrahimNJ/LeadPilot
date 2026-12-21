@@ -278,6 +278,10 @@ A delivery succeeds on any `2xx`. Otherwise it is tried again after 1 minute, 5 
 receiver may get an event twice, the `id` (also in `X-LeadPilot-Delivery`) is there to drop
 duplicates.
 
+Delivered and failed deliveries are deleted after `WEBHOOK_RETENTION_DAYS` (30 by default),
+once an hour by the background loop, or with `python -m app.cli webhooks prune --days 30`.
+Pending ones are never deleted.
+
 The URL must be `https` and must not point to this machine or a private network. To reach
 n8n on `localhost`, set `WEBHOOK_ALLOW_PRIVATE_URLS=true` locally.
 
