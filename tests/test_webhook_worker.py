@@ -72,3 +72,43 @@ def test_the_app_runs_the_loop_only_when_an_interval_is_set(monkeypatch):
             get_settings.cache_clear()
 
     assert started == [(2.5, 30)]
+
+
+def test_the_loop_prunes_once_then_waits_an_hour(monkeypatch):
+    pruned, dispatched = [], []
+    monkeypatch.setattr(worker, "prune_once", lambda open_session, days: pruned.append(days) or 3)
+    monkeypatch.setattr(
+        worker,
+        "dispatch_once",
+        lambda open_session, allow_private: dispatched.append(1) or DispatchReport(),
+    )
+
+    async def run_a_little():
+        task = asyncio.create_task(worker.run_forever(0.001, None, False, keep_days=30))
+        while len(dispatched) < 5:
+            await asyncio.sleep(0.001)
+        task.cancel()
+
+    asyncio.run(run_a_little())
+
+    assert pruned == [30]
+
+
+def test_the_loop_never_prunes_without_a_retention(monkeypatch):
+    pruned, dispatched = [], []
+    monkeypatch.setattr(worker, "prune_once", lambda open_session, days: pruned.append(days))
+    monkeypatch.setattr(
+        worker,
+        "dispatch_once",
+        lambda open_session, allow_private: dispatched.append(1) or DispatchReport(),
+    )
+
+    async def run_a_little():
+        task = asyncio.create_task(worker.run_forever(0.001, None, False, keep_days=0))
+        while len(dispatched) < 3:
+            await asyncio.sleep(0.001)
+        task.cancel()
+
+    asyncio.run(run_a_little())
+
+    assert pruned == []
