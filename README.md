@@ -170,7 +170,6 @@ and known limits in [SECURITY.md](SECURITY.md).
 ## What's next
 
 - Roles and read-only API keys
-- A cleanup job for old webhook deliveries
 - Evaluate the summaries and email drafts too, not only the scores
 - A web interface for sales teams
 

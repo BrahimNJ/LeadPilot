@@ -6,6 +6,12 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Old webhook deliveries are deleted: delivered and failed ones after
+  `WEBHOOK_RETENTION_DAYS` (30 by default), once an hour by the background loop, or with
+  `python -m app.cli webhooks prune --days N`
+
 ## [0.6.0] - 2026-12-20
 
 ### Security
