@@ -136,6 +136,11 @@ def deliver_due(
                 continue
             error = f"HTTP {response.status_code}"
             wait = retry_after(response)
+            if response.status_code == 410:
+                # 410 Gone: the receiver says this URL is closed for good. Pause the webhook
+                # rather than knock on the door for 15 hours.
+                delivery.subscription.active = False
+                logger.warning("webhook %d paused: its URL answered 410", delivery.subscription_id)
         if _record_failure(delivery, now, error, wait):
             report.retrying += 1
         else:
