@@ -115,6 +115,9 @@ nobody calls the API. Pick one:
   The background loop also deletes old deliveries; without it, run
   `python -m app.cli webhooks prune` from time to time, for instance as a Cloud Run job.
 
+  `/health` reports `webhooks_pending`. An uptime check that alerts when it keeps growing
+  catches a stopped scheduler or a receiver that is down.
+
 - **Instance-based billing**: deploy with `--no-cpu-throttling --min-instances=1`, and the
   loop keeps running. Simpler, but the instance is billed all the time.
 
@@ -123,7 +126,7 @@ nobody calls the API. Pick one:
 ```bash
 URL="$(gcloud run services describe leadpilot --region="$REGION" --format='value(status.url)')"
 curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$URL/health"
-# {"status":"ok","version":"0.6.1","database":"ok"}
+# {"status":"ok","version":"0.6.1","database":"ok","webhooks_pending":0}
 ```
 
 ## Costs
