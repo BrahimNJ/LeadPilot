@@ -197,3 +197,15 @@ def test_the_event_types_are_listed(client):
     }
     assert events["ping"]["subscribable"] is False
     assert len(events) == 11
+
+
+def test_paused_webhooks_can_be_listed_apart(client):
+    running = create(client)
+    paused = create(client, active=False)
+
+    def ids(**params):
+        return [w["id"] for w in client.get("/webhooks", params=params).json()["items"]]
+
+    assert ids(active="false") == [paused["id"]]
+    assert ids(active="true") == [running["id"]]
+    assert ids() == [running["id"], paused["id"]]
