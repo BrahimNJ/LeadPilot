@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import __version__
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
 from app.webhooks.signing import SIGNATURE_HEADER, sign
+from app.webhooks.status import DELIVERED, FAILED, PENDING
 from app.webhooks.urls import UnsafeURL, check_resolved_host, check_url
 
 logger = logging.getLogger("leadpilot.webhooks")
@@ -48,7 +49,7 @@ def _claim(session: Session, now: datetime, limit: int) -> list[WebhookDelivery]
         select(WebhookDelivery)
         .join(WebhookSubscription)
         .where(
-            WebhookDelivery.status == "pending",
+            WebhookDelivery.status == PENDING,
             WebhookDelivery.next_attempt_at <= now,
             # Deliveries of a paused webhook wait for it to be resumed.
             WebhookSubscription.active.is_(True),
@@ -105,7 +106,7 @@ def _record_failure(
     delivery.attempts += 1
     delivery.last_error = error[:500]
     if delivery.attempts >= MAX_ATTEMPTS:
-        delivery.status = "failed"
+        delivery.status = FAILED
         return False
     # The receiver's own wait, if it asked for a longer one than the backoff.
     delivery.next_attempt_at = now + max(BACKOFF[delivery.attempts - 1], wait or timedelta())
@@ -130,7 +131,7 @@ def deliver_due(
             delivery.last_status_code = response.status_code
             if response.is_success:
                 delivery.attempts += 1
-                delivery.status = "delivered"
+                delivery.status = DELIVERED
                 delivery.delivered_at = now
                 delivery.last_error = None
                 report.delivered += 1

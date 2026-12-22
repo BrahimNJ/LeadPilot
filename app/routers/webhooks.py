@@ -21,6 +21,7 @@ from app.schemas import (
 from app.webhooks.dispatcher import DispatchReport, deliver_due
 from app.webhooks.outbox import queue_ping
 from app.webhooks.signing import new_secret
+from app.webhooks.status import FAILED, PENDING
 from app.webhooks.urls import UnsafeURL, check_url
 from app.webhooks.worker import http_client
 
@@ -145,11 +146,11 @@ def list_deliveries(
 def retry_delivery(delivery_id: int, session: SessionDep) -> DeliveryOut:
     """Send a failed delivery again, with a fresh set of attempts."""
     delivery = get_or_404(session, WebhookDelivery, delivery_id)
-    if delivery.status != "failed":
+    if delivery.status != FAILED:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"delivery is {delivery.status}: only a failed one is retried"
         )
-    delivery.status = "pending"
+    delivery.status = PENDING
     delivery.attempts = 0
     delivery.next_attempt_at = utcnow()
     session.commit()

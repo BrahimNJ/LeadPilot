@@ -6,6 +6,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.models import WebhookDelivery
+from app.webhooks.status import FINISHED
 
 
 def prune_deliveries(session: Session, keep_days: int, now: datetime) -> int:
@@ -18,7 +19,7 @@ def prune_deliveries(session: Session, keep_days: int, now: datetime) -> int:
     cutoff = now - timedelta(days=keep_days)
     result = session.execute(
         delete(WebhookDelivery).where(
-            WebhookDelivery.status.in_(("delivered", "failed")),
+            WebhookDelivery.status.in_(FINISHED),
             WebhookDelivery.created_at < cutoff,
         )
     )
