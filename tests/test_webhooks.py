@@ -171,3 +171,17 @@ def test_a_delivery_shows_the_event_it_carries(client):
     assert detail.json()["payload"]["id"] == ping["event_id"]
     assert detail.json()["payload"]["data"] == {"webhook_id": created["id"]}
     assert client.get("/webhooks/deliveries/99").status_code == 404
+
+
+def test_deliveries_can_be_filtered_by_event(client):
+    created = create(client, events=["contact.created"])
+    client.post(f"/webhooks/{created['id']}/ping")
+    client.post("/contacts", json={"first_name": "A", "last_name": "B", "email": "a@example.com"})
+    url = f"/webhooks/{created['id']}/deliveries"
+
+    pings = client.get(url, params={"event": "ping"}).json()
+    contacts = client.get(url, params={"event": "contact.created"}).json()
+
+    assert [d["event"] for d in pings["items"]] == ["ping"]
+    assert [d["event"] for d in contacts["items"]] == ["contact.created"]
+    assert client.get(url, params={"event": "nope"}).status_code == 422
