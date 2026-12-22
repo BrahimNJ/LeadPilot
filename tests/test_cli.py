@@ -74,3 +74,14 @@ def test_webhooks_prune_deletes_old_finished_deliveries(cli, session, capsys):
 
     assert "1 deliveries deleted." in capsys.readouterr().out
     assert [d.status for d in session.query(WebhookDelivery)] == ["pending"]
+
+
+def test_a_read_only_key_is_created_and_listed_as_such(cli, session, capsys):
+    cli("keys", "create", "dashboard", "--read-only")
+    out = capsys.readouterr().out
+    secret = out.strip().splitlines()[-1]
+
+    assert out.startswith("read-only key 1 (dashboard)")
+    assert find_key(session, secret).scope == "read"
+    cli("keys", "list")
+    assert "read" in capsys.readouterr().out
