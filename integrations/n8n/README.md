@@ -86,6 +86,7 @@ Every delivery carries these headers:
 | --- | --- |
 | `X-LeadPilot-Event` | The event type, such as `deal.won` |
 | `X-LeadPilot-Delivery` | The event ID, the same for every retry: use it to drop duplicates |
+| `X-LeadPilot-Attempt` | `1` for the first try, then `2`, `3`... for the retries |
 | `X-LeadPilot-Signature` | `t=<unix time>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the secret>` |
 
 A receiver recomputes the HMAC over the **raw** body (re-encoding the JSON would change the
