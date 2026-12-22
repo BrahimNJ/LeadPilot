@@ -47,9 +47,13 @@ def run(argv: Sequence[str], open_session: Callable[[], Session]) -> int:
             print("stored and cannot be shown again:")
             print(new.secret)
         elif args.action == "list":
-            for key in session.scalars(select(ApiKey).order_by(ApiKey.id)):
+            keys = list(session.scalars(select(ApiKey).order_by(ApiKey.id)))
+            if not keys:
+                print("No API keys yet. Create one with: python -m app.cli keys create NAME")
+            for key in keys:
                 state = "revoked" if key.revoked_at else "active"
-                used = key.last_used_at.isoformat(timespec="minutes") if key.last_used_at else "-"
+                last = key.last_used_at
+                used = last.isoformat(timespec="minutes") if last else "never"
                 print(
                     f"{key.id:>4}  {key.prefix}...  {key.scope:<4}  {state:<8} "
                     f"last used {used:<17} {key.name}"
