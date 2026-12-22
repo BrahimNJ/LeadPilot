@@ -48,8 +48,13 @@ def create_webhook(
 
 
 @router.get("")
-def list_webhooks(session: SessionDep, page: PaginationDep) -> Page[WebhookOut]:
+def list_webhooks(
+    session: SessionDep, page: PaginationDep, active: bool | None = None
+) -> Page[WebhookOut]:
+    """Every webhook, oldest first; `active=false` finds the paused ones."""
     query = select(WebhookSubscription)
+    if active is not None:
+        query = query.where(WebhookSubscription.active.is_(active))
     return paginate(session, query, page, WebhookOut, WebhookSubscription.id)
 
 
