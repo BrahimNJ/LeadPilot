@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Response, status
@@ -10,6 +11,7 @@ from app.schemas import ContactOut, LeadIn, LeadReceived
 from app.webhooks.outbox import dump, emit
 
 router = APIRouter(prefix="/intake", tags=["intake"])
+logger = logging.getLogger("leadpilot.intake")
 
 
 IdempotencyKey = Annotated[
@@ -73,14 +75,18 @@ def _fill_blanks(contact: Contact, lead: LeadIn) -> None:
 @router.post(
     "/leads",
     status_code=status.HTTP_201_CREATED,
-    responses={200: {"description": "The email matched an existing contact"}},
+    response_model=LeadReceived,
+    responses={
+        200: {"description": "The email matched an existing contact"},
+        202: {"description": "Taken, but nothing was stored: the honeypot field was filled"},
+    },
 )
 def receive_lead(
     payload: LeadIn,
     session: SessionDep,
     response: Response,
     idempotency_key: IdempotencyKey = None,
-) -> LeadReceived:
+) -> LeadReceived | Response:
     """Take a lead from a form or a workflow: a new contact, or the one with that email.
 
     The message becomes a note on the contact's timeline, and `lead.received` is published
@@ -89,6 +95,10 @@ def receive_lead(
     With an `Idempotency-Key` header, sending the same request again (a workflow retrying
     after a timeout) returns the first answer and changes nothing.
     """
+    if payload.website:
+        # A bot: answer as if all went well, so it has no reason to try another way.
+        logger.info("intake: lead with a filled honeypot dropped")
+        return Response(status_code=status.HTTP_202_ACCEPTED)
     if idempotency_key and (done := _replay(session, idempotency_key, response)):
         return done
     contact = _find_contact(session, payload.email)
