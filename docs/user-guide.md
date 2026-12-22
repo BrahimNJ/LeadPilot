@@ -273,8 +273,11 @@ Records in `data` have the same shape as the API returns them, email addresses i
 
 | I want to | Call |
 | --- | --- |
+| See which events exist | `GET /webhooks/events` |
+| Find the paused webhooks | `GET /webhooks?active=false` |
 | Check the URL answers | `POST /webhooks/1/ping` |
-| See what was sent and how it went | `GET /webhooks/1/deliveries?status=failed` |
+| See what was sent and how it went | `GET /webhooks/1/deliveries?status=failed&event=deal.won` |
+| See exactly what one delivery carries | `GET /webhooks/deliveries/7` |
 | Send a failed delivery again | `POST /webhooks/deliveries/7/retry` |
 | Pause it | `PUT /webhooks/1` with `"active": false`: new events skip it, queued ones wait |
 | Change the secret | `POST /webhooks/1/rotate-secret` |
