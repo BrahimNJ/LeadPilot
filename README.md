@@ -139,7 +139,7 @@ app/
 └── main.py      # application setup
 integrations/n8n/  # workflows and a Compose file for n8n
 evals/           # copilot evaluation: datasets, runner, metrics, reports
-tests/           # 281 tests, no network needed
+tests/           # 285 tests, no network needed
 docs/            # user guide, how it works, configuration, deployment, decisions
 ```
 
