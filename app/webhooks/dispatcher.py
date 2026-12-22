@@ -86,14 +86,27 @@ def _send(
     return client.post(url, content=body, headers=headers, follow_redirects=False)
 
 
-def _record_failure(delivery: WebhookDelivery, now: datetime, error: str) -> bool:
+def retry_after(response: httpx.Response) -> timedelta | None:
+    """The wait a 429 or 503 asks for in `Retry-After`, in seconds, capped at the last backoff."""
+    if response.status_code not in (429, 503):
+        return None
+    value = response.headers.get("Retry-After", "")
+    if not value.isdecimal():
+        return None  # an HTTP date, rarely sent by webhook receivers: the backoff applies
+    return min(timedelta(seconds=int(value)), BACKOFF[-1])
+
+
+def _record_failure(
+    delivery: WebhookDelivery, now: datetime, error: str, wait: timedelta | None = None
+) -> bool:
     """Note the failure; True if the delivery will be retried."""
     delivery.attempts += 1
     delivery.last_error = error[:500]
     if delivery.attempts >= MAX_ATTEMPTS:
         delivery.status = "failed"
         return False
-    delivery.next_attempt_at = now + BACKOFF[delivery.attempts - 1]
+    # The receiver's own wait, if it asked for a longer one than the backoff.
+    delivery.next_attempt_at = now + max(BACKOFF[delivery.attempts - 1], wait or timedelta())
     return True
 
 
@@ -104,6 +117,7 @@ def deliver_due(
     report = DispatchReport()
     for delivery in _claim(session, utcnow(), limit):
         now = utcnow()
+        wait = None
         try:
             response = _send(client, delivery, allow_private, now)
         except UnsafeURL as exc:
@@ -121,7 +135,8 @@ def deliver_due(
                 session.commit()
                 continue
             error = f"HTTP {response.status_code}"
-        if _record_failure(delivery, now, error):
+            wait = retry_after(response)
+        if _record_failure(delivery, now, error, wait):
             report.retrying += 1
         else:
             report.failed += 1
