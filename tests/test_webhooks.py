@@ -158,3 +158,16 @@ def test_webhooks_can_be_turned_off(client_with):
     assert client.post("/webhooks", json=HOOK).status_code == 404
     assert not any(p.startswith("/webhooks") for p in client.app.openapi()["paths"])
     assert client.get("/contacts").status_code == 200
+
+
+def test_a_delivery_shows_the_event_it_carries(client):
+    created = create(client)
+    ping = client.post(f"/webhooks/{created['id']}/ping").json()
+
+    detail = client.get(f"/webhooks/deliveries/{ping['id']}")
+
+    assert detail.status_code == 200
+    assert detail.json()["payload"]["type"] == "ping"
+    assert detail.json()["payload"]["id"] == ping["event_id"]
+    assert detail.json()["payload"]["data"] == {"webhook_id": created["id"]}
+    assert client.get("/webhooks/deliveries/99").status_code == 404
