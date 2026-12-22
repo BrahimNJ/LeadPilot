@@ -1,4 +1,4 @@
-.PHONY: install run test lint format check docker eval migrate migration key n8n
+.PHONY: install run test lint format check docker eval migrate migration key key-read n8n
 
 install:  ## Install the app and the dev tools in the active virtualenv
 	pip install -e ".[dev]"
@@ -32,6 +32,9 @@ migration:  ## Generate a migration from the models: make migration MSG="add a c
 
 key:  ## Create an API key and print it once: make key NAME=n8n
 	python -m app.cli keys create "$(NAME)"
+
+key-read:  ## Create a read-only API key (GET only): make key-read NAME=dashboard
+	python -m app.cli keys create "$(NAME)" --read-only
 
 docker:  ## Build the image and run it in demo mode on http://localhost:8080
 	docker build -t leadpilot .
