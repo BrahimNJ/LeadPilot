@@ -163,3 +163,9 @@ def test_the_n8n_check_refuses_anything_else(secret, age, tamper, error):
     result = verify_in_node(secret, header, raw.replace("won", "lost") if tamper else raw)
 
     assert error in result["error"]
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+def test_workflow_names_say_they_belong_to_leadpilot(path):
+    # In an n8n instance with many workflows, they sort and search together.
+    assert load(path)["name"].startswith("LeadPilot: ")
