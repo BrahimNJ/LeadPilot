@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
 from app.routers.deps import PaginationDep, SessionDep, SettingsDep, get_or_404, paginate
 from app.schemas import (
+    DeliveryDetail,
     DeliveryOut,
     DeliveryStatus,
     Page,
@@ -143,3 +144,9 @@ def dispatch_now(
 ) -> DispatchReport:
     """Send the deliveries that are due now: for a scheduler, or with the loop turned off."""
     return deliver_due(session, client, settings.webhook_allow_private_urls)
+
+
+@router.get("/deliveries/{delivery_id}")
+def get_delivery(delivery_id: int, session: SessionDep) -> DeliveryDetail:
+    """One delivery with the event it carries, to see what a receiver was sent."""
+    return DeliveryDetail.model_validate(get_or_404(session, WebhookDelivery, delivery_id))
