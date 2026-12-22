@@ -85,3 +85,18 @@ def test_a_read_only_key_is_created_and_listed_as_such(cli, session, capsys):
     assert find_key(session, secret).scope == "read"
     cli("keys", "list")
     assert "read" in capsys.readouterr().out
+
+
+def test_an_empty_list_says_how_to_create_a_key(cli, capsys):
+    cli("keys", "list")
+
+    assert "keys create NAME" in capsys.readouterr().out
+
+
+def test_an_unused_key_was_never_used(cli, capsys):
+    cli("keys", "create", "n8n")
+    capsys.readouterr()
+
+    cli("keys", "list")
+
+    assert "last used never" in capsys.readouterr().out
