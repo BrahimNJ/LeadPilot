@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.domain.events import EventType
+from app.domain.events import DESCRIPTIONS, EventType
 from app.models import WebhookDelivery, WebhookSubscription
 from app.webhooks.outbox import emit, queue_ping
 
@@ -72,3 +72,7 @@ def test_a_ping_goes_to_one_subscription(session):
 
     [delivery] = deliveries(session)
     assert (delivery.subscription_id, delivery.event) == (target.id, "ping")
+
+
+def test_every_event_type_is_described():
+    assert set(DESCRIPTIONS) == set(EventType)
