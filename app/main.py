@@ -109,6 +109,10 @@ def create_app() -> FastAPI:
         version=__version__,
         description="A CRM with an AI copilot for lead scoring and follow-ups.",
         lifespan=lifespan,
+        openapi_tags=[
+            {"name": "webhooks", "description": "Signed events for n8n and other automations"},
+            {"name": "intake", "description": "Leads from forms and workflows"},
+        ],
     )
     settings = get_settings()
     app.state.settings = settings
