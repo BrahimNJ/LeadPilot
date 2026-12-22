@@ -33,3 +33,8 @@ def test_a_revoked_key_is_no_longer_found(session):
     assert find_key(session, new.secret) is None
     assert session.get(ApiKey, new.record.id).revoked_at == revoked_at
     assert revoke_key(session, 999) is False
+
+
+def test_keys_have_full_access_unless_created_read_only(session):
+    assert create_key(session, "n8n").record.scope == "full"
+    assert create_key(session, "dashboard", scope="read").record.scope == "read"
