@@ -123,7 +123,7 @@ nobody calls the API. Pick one:
 ```bash
 URL="$(gcloud run services describe leadpilot --region="$REGION" --format='value(status.url)')"
 curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$URL/health"
-# {"status":"ok","version":"0.6.0","database":"ok"}
+# {"status":"ok","version":"0.6.1","database":"ok"}
 ```
 
 ## Costs
