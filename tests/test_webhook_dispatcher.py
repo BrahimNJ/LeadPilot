@@ -206,3 +206,24 @@ def test_a_short_retry_after_never_shortens_the_backoff(session, clock):
         deliver_due(session, client, allow_private=True)
 
     assert delivery.next_attempt_at.replace(tzinfo=UTC) == clock.now + BACKOFF[0]
+
+
+def test_a_gone_url_pauses_its_webhook(session, clock):
+    delivery = queue(session)
+
+    run(session, Receiver(410))
+
+    assert delivery.subscription.active is False
+    assert (delivery.status, delivery.last_status_code) == ("pending", 410)
+    clock.now += BACKOFF[0]
+    receiver = Receiver(200)
+    run(session, receiver)
+    assert receiver.requests == []
+
+
+def test_a_404_does_not_pause_the_webhook(session, clock):
+    delivery = queue(session)
+
+    run(session, Receiver(404))
+
+    assert delivery.subscription.active is True
