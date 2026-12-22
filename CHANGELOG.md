@@ -6,6 +6,8 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-22
+
 ### Added
 
 - Webhook deliveries respect `Retry-After` on a `429` or `503`, a `410 Gone` pauses the
@@ -149,6 +151,7 @@ First release: companies, contacts, a forward-only deals pipeline, an activity t
 and a Claude copilot for lead scoring, relationship summaries and follow-up drafts, with
 an offline fallback. Container image and Cloud Run deployment guide.
 
+[0.6.2]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.4.0...v0.5.0
