@@ -6,6 +6,16 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Webhook deliveries respect `Retry-After` on a `429` or `503`, a `410 Gone` pauses the
+  webhook, and each request carries `X-LeadPilot-Attempt`
+- `GET /webhooks/events` lists the event types, `GET /webhooks/deliveries/{id}` shows what a
+  delivery carries, and lists filter by `event` and by `active`
+- `/health` reports `webhooks_pending`, the deliveries waiting to go out
+- A honeypot field, `website`, on `POST /intake/leads`: a lead that fills it gets `202` and is
+  not stored
+
 ## [0.6.1] - 2026-12-22
 
 ### Added
