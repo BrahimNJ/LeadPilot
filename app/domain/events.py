@@ -21,3 +21,18 @@ class EventType(StrEnum):
 
 
 SUBSCRIBABLE = tuple(e for e in EventType if e is not EventType.PING)
+
+
+DESCRIPTIONS: dict[EventType, str] = {
+    EventType.CONTACT_CREATED: "A contact is added, by hand or through intake",
+    EventType.CONTACT_SCORED: "The copilot scored a contact",
+    EventType.CONTACT_BECAME_HOT: "A score turned hot; not sent again while it stays hot",
+    EventType.DEAL_CREATED: "A deal is added",
+    EventType.DEAL_STAGE_CHANGED: "A deal moved to another stage, won and lost included",
+    EventType.DEAL_WON: "A deal is won",
+    EventType.DEAL_LOST: "A deal is lost",
+    EventType.TASK_CREATED: "A follow-up task is added",
+    EventType.TASK_COMPLETED: "A task is done, the first time it is completed",
+    EventType.LEAD_RECEIVED: "A lead came in through POST /intake/leads",
+    EventType.PING: "A test sent with POST /webhooks/{id}/ping",
+}
