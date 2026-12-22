@@ -80,6 +80,8 @@ def _send(
         "User-Agent": f"LeadPilot-Webhooks/{__version__}",
         "X-LeadPilot-Event": delivery.event,
         "X-LeadPilot-Delivery": delivery.event_id,
+        # 1 for the first try: a receiver can tell a retry from a new event.
+        "X-LeadPilot-Attempt": str(delivery.attempts + 1),
         SIGNATURE_HEADER: sign(delivery.subscription.secret, body, int(now.timestamp())),
     }
     # No redirects: a redirect could lead to an address the checks above would refuse.
