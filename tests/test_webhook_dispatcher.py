@@ -227,3 +227,15 @@ def test_a_404_does_not_pause_the_webhook(session, clock):
     run(session, Receiver(404))
 
     assert delivery.subscription.active is True
+
+
+def test_each_attempt_is_numbered(session, clock):
+    queue(session)
+    receiver = Receiver(500, 500, 200)
+
+    for wait in (timedelta(), BACKOFF[0], BACKOFF[1]):
+        clock.now += wait
+        run(session, receiver)
+
+    assert [r.headers["X-LeadPilot-Attempt"] for r in receiver.requests] == ["1", "2", "3"]
+    assert len({r.headers["X-LeadPilot-Delivery"] for r in receiver.requests}) == 1
