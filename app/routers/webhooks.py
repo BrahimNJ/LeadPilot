@@ -5,6 +5,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 
+from app.domain.events import EventType
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
 from app.routers.deps import PaginationDep, SessionDep, SettingsDep, get_or_404, paginate
 from app.schemas import (
@@ -105,12 +106,15 @@ def list_deliveries(
     session: SessionDep,
     page: PaginationDep,
     status_: Annotated[DeliveryStatus | None, Query(alias="status")] = None,
+    event: EventType | None = None,
 ) -> Page[DeliveryOut]:
     """What was sent to this webhook, newest first, with the last error of each delivery."""
     get_or_404(session, WebhookSubscription, webhook_id)
     query = select(WebhookDelivery).where(WebhookDelivery.subscription_id == webhook_id)
     if status_ is not None:
         query = query.where(WebhookDelivery.status == status_)
+    if event is not None:
+        query = query.where(WebhookDelivery.event == event)
     order = (WebhookDelivery.created_at.desc(), WebhookDelivery.id.desc())
     return paginate(session, query, page, DeliveryOut, *order)
 
