@@ -284,7 +284,9 @@ Records in `data` have the same shape as the API returns them, email addresses i
 | Send what is due right now | `POST /webhooks/dispatch` |
 
 A delivery succeeds on any `2xx`. Otherwise it is tried again after 1 minute, 5 minutes,
-30 minutes, 2 hours and 12 hours, then marked `failed`. Redirects are not followed. Since a
+30 minutes, 2 hours and 12 hours, then marked `failed`. A `429` or `503` with a
+`Retry-After` in seconds waits that long if it is longer, up to 12 hours. A `410 Gone` pauses
+the webhook, since the receiver says the URL is closed. Redirects are not followed. Since a
 receiver may get an event twice, the `id` (also in `X-LeadPilot-Delivery`) is there to drop
 duplicates.
 
