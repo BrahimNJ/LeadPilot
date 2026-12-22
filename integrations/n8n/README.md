@@ -46,6 +46,9 @@ docker compose -f integrations/n8n/docker-compose.yml exec leadpilot python -m a
 - **LeadPilot API key**: type *Header Auth*, name `X-API-Key`, value the key from step 1
 - **Slack** and **SMTP**, for the messages; or swap those nodes for the ones you use
 
+The digest only reads: give it its own read-only key (`keys create n8n-digest --read-only`)
+and credential, so a mistake in that workflow can't change the CRM.
+
 Activate the *LeadPilot events* workflow: its production URL is
 `http://n8n:5678/webhook/leadpilot-events` inside the Compose network.
 
