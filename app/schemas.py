@@ -175,6 +175,11 @@ class LeadIn(BaseModel):
     source: str = Field(
         default="form", min_length=1, max_length=50, examples=["website", "typeform"]
     )
+    website: str = Field(
+        default="",
+        max_length=500,
+        description="Leave empty. A field hidden from people on the form: only bots fill it in",
+    )
 
 
 class LeadReceived(BaseModel):
