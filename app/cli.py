@@ -20,6 +20,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     create = keys.add_parser("create", help="create a key and print it once")
     create.add_argument("name", help="who or what uses the key, e.g. n8n")
+    create.add_argument(
+        "--read-only", action="store_true", help="GET requests only, e.g. for a dashboard"
+    )
     keys.add_parser("list", help="list the keys, without their secret")
     revoke = keys.add_parser("revoke", help="revoke a key by its id")
     revoke.add_argument("id", type=int)
@@ -38,15 +41,19 @@ def run(argv: Sequence[str], open_session: Callable[[], Session]) -> int:
             count = prune_deliveries(session, args.days, utcnow())
             print(f"{count} deliveries deleted.")
         elif args.action == "create":
-            new = create_key(session, args.name)
-            print(f"Key {new.record.id} ({new.record.name}) created. Copy it now, it is not")
+            new = create_key(session, args.name, "read" if args.read_only else "full")
+            kind = "read-only key" if args.read_only else "Key"
+            print(f"{kind} {new.record.id} ({new.record.name}) created. Copy it now, it is not")
             print("stored and cannot be shown again:")
             print(new.secret)
         elif args.action == "list":
             for key in session.scalars(select(ApiKey).order_by(ApiKey.id)):
                 state = "revoked" if key.revoked_at else "active"
                 used = key.last_used_at.isoformat(timespec="minutes") if key.last_used_at else "-"
-                print(f"{key.id:>4}  {key.prefix}...  {state:<8} last used {used:<17} {key.name}")
+                print(
+                    f"{key.id:>4}  {key.prefix}...  {key.scope:<4}  {state:<8} "
+                    f"last used {used:<17} {key.name}"
+                )
         elif not revoke_key(session, args.id):
             print(f"no key with id {args.id}", file=sys.stderr)
             return 1
