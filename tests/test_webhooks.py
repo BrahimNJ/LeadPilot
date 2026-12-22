@@ -185,3 +185,15 @@ def test_deliveries_can_be_filtered_by_event(client):
     assert [d["event"] for d in pings["items"]] == ["ping"]
     assert [d["event"] for d in contacts["items"]] == ["contact.created"]
     assert client.get(url, params={"event": "nope"}).status_code == 422
+
+
+def test_the_event_types_are_listed(client):
+    events = {e["type"]: e for e in client.get("/webhooks/events").json()}
+
+    assert events["deal.won"] == {
+        "type": "deal.won",
+        "description": "A deal is won",
+        "subscribable": True,
+    }
+    assert events["ping"]["subscribable"] is False
+    assert len(events) == 11
