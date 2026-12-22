@@ -25,6 +25,7 @@ meant to be called by other tools, such as an n8n workflow, which need a simple 
 
 ## Consequences
 
-- Every key can do everything: no roles or read-only keys. Revoking one is immediate.
+- A key does everything, or only reads (`GET`), added in 0.6.1 for dashboards and reports.
+  There are no finer roles. Revoking a key is immediate.
 - Keys can be lost but not recovered: a lost key is revoked and replaced.
 - Login for people, with roles, would come with a web interface, and can sit beside the keys.

@@ -26,7 +26,8 @@ Only the latest release is supported.
 - **API keys are off by default**, so the public demo opens without one. A deployment holding
   real data must set `REQUIRE_API_KEY=true`, or stay private
   (`--no-allow-unauthenticated`, as in the [deployment guide](docs/deploy-gcp.md)).
-- Every key has full access: there are no roles or read-only keys yet.
+- A key has full access, or read-only access (`GET` only). There are no finer roles, such as
+  access to some contacts only.
 - Webhook secrets are stored readable, as they must be to sign; database access reveals them.
   A leaked secret is replaced with `POST /webhooks/{id}/rotate-secret`.
 - The DNS check and the connection are two lookups, so a host that changes its address in
