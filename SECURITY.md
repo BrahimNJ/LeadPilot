@@ -33,5 +33,7 @@ Only the latest release is supported.
 - The DNS check and the connection are two lookups, so a host that changes its address in
   between (DNS rebinding) could still reach a private address. Keep internal services behind
   their own authentication.
+- The intake honeypot stops simple bots only. A public form also needs the rate limit, or a
+  captcha in front of it.
 - The rate limiter counts per process, so with several instances the limit is per instance.
 - The public demo holds sample data only. Anyone can edit it, and it resets regularly.
