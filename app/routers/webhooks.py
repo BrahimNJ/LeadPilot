@@ -3,9 +3,10 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.domain.events import EventType
+from app.domain.events import DESCRIPTIONS, SUBSCRIBABLE, EventType
 from app.models import WebhookDelivery, WebhookSubscription, utcnow
 from app.routers.deps import PaginationDep, SessionDep, SettingsDep, get_or_404, paginate
 from app.schemas import (
@@ -50,6 +51,22 @@ def create_webhook(
 def list_webhooks(session: SessionDep, page: PaginationDep) -> Page[WebhookOut]:
     query = select(WebhookSubscription)
     return paginate(session, query, page, WebhookOut, WebhookSubscription.id)
+
+
+class EventInfo(BaseModel):
+    type: EventType
+    description: str
+    subscribable: bool
+
+
+# Declared before /{webhook_id}, which would otherwise try to read "events" as an ID.
+@router.get("/events")
+def list_events() -> list[EventInfo]:
+    """Every event a webhook can receive, for a tool that builds its subscription."""
+    return [
+        EventInfo(type=event, description=DESCRIPTIONS[event], subscribable=event in SUBSCRIBABLE)
+        for event in EventType
+    ]
 
 
 @router.get("/{webhook_id}")
