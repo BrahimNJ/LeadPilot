@@ -101,3 +101,38 @@ def test_an_open_app_does_not_ask_for_a_key_in_its_docs(client):
     components = client.get("/openapi.json").json().get("components", {})
 
     assert "securitySchemes" not in components
+
+
+def test_a_read_only_key_can_read(locked, session):
+    key = create_key(session, "dashboard", scope="read").secret
+
+    for path in ("/contacts", "/deals/pipeline", "/stats", "/contacts/export"):
+        assert locked.get(path, headers={"X-API-Key": key}).status_code == 200, path
+
+
+def test_a_read_only_key_cannot_change_anything(locked, session):
+    key = create_key(session, "dashboard", scope="read").secret
+    headers = {"X-API-Key": key}
+
+    created = locked.post("/companies", json={"name": "Kibo"}, headers=headers)
+
+    assert created.status_code == 403
+    assert created.json() == {"detail": "this API key is read-only"}
+    assert locked.delete("/companies/1", headers=headers).status_code == 403
+    assert locked.post("/contacts/1/score", headers=headers).status_code == 403
+    assert locked.get("/companies", headers=headers).json()["total"] == 0
+
+
+def test_every_write_is_refused_to_a_read_only_key(locked, session):
+    key = create_key(session, "dashboard", scope="read").secret
+    checked = 0
+    for path, operations in locked.app.openapi()["paths"].items():
+        for method in operations:
+            if method in ("get", "head") or path == "/health":
+                continue
+            url = re.sub(r"\{\w+\}", "1", path)
+            response = locked.request(method.upper(), url, headers={"X-API-Key": key})
+            assert response.status_code == 403, f"{method.upper()} {path}"
+            checked += 1
+
+    assert checked > 20
