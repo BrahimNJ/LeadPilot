@@ -241,6 +241,8 @@ curl -X POST localhost:8000/intake/leads -H "content-type: application/json" \
 - The message becomes a `note` on the timeline, and `lead.received` is published.
 - With an `Idempotency-Key`, the same request sent again returns the first answer with an
   `Idempotent-Replayed: true` header, and changes nothing. Use the form submission ID.
+- On a public form, add a field named `website` hidden from people with CSS. Bots tend to
+  fill every field: a lead with `website` filled gets `202` and is not stored.
 
 ## Webhooks
 
