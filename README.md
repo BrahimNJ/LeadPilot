@@ -139,7 +139,7 @@ app/
 └── main.py      # application setup
 integrations/n8n/  # workflows and a Compose file for n8n
 evals/           # copilot evaluation: datasets, runner, metrics, reports
-tests/           # 250 tests, no network needed
+tests/           # 261 tests, no network needed
 docs/            # user guide, how it works, configuration, deployment, decisions
 ```
 
@@ -169,7 +169,7 @@ and known limits in [SECURITY.md](SECURITY.md).
 
 ## What's next
 
-- Roles and read-only API keys
+- Finer roles than full and read-only keys
 - Evaluate the summaries and email drafts too, not only the scores
 - A web interface for sales teams
 
