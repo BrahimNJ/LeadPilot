@@ -35,6 +35,11 @@ curl localhost:8000/contacts -H "X-API-Key: lp_..."
 In the interactive docs, click **Authorize** and paste the key once. Give each client its own
 key, named after it, so you can revoke one without touching the others.
 
+A tool that only reads, such as a dashboard or a reporting workflow, should get a read-only
+key: `make key-read NAME=dashboard` (or `keys create dashboard --read-only`). It can call
+every `GET`, including the CSV exports, and gets `403` on anything else; scoring a contact
+counts as a change, since it stores the score.
+
 ## Companies and contacts
 
 Create a company, then a contact who works there:
@@ -292,6 +297,7 @@ Errors are JSON with a `detail` field.
 | Status | Meaning | What to do |
 | --- | --- | --- |
 | `401` | No API key, or an unknown or revoked one | Send a valid key, see [API keys](#api-keys) |
+| `403` | A read-only API key tried to change something | Use a key with full access |
 | `404` | The record doesn't exist | Check the ID |
 | `409` | The email or domain is already used, or the delivery isn't failed | Read `detail` |
 | `411` | The body was sent in chunks | Send a normal body with its length |
