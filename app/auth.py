@@ -3,6 +3,7 @@
 import hashlib
 import secrets
 from dataclasses import dataclass
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 from app.models import ApiKey, utcnow
 
 KEY_PREFIX = "lp_"
+# full: every endpoint; read: GET only.
+Scope = Literal["full", "read"]
 # The part of a key shown in lists: `lp_` and 8 characters, about 48 bits.
 SHOWN_CHARS = len(KEY_PREFIX) + 8
 
@@ -27,9 +30,9 @@ class NewKey:
     secret: str
 
 
-def create_key(session: Session, name: str) -> NewKey:
+def create_key(session: Session, name: str, scope: Scope = "full") -> NewKey:
     secret = KEY_PREFIX + secrets.token_urlsafe(32)
-    record = ApiKey(name=name, prefix=secret[:SHOWN_CHARS], key_hash=hash_key(secret))
+    record = ApiKey(name=name, prefix=secret[:SHOWN_CHARS], key_hash=hash_key(secret), scope=scope)
     session.add(record)
     session.commit()
     return NewKey(record=record, secret=secret)
