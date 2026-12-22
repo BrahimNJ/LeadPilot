@@ -175,3 +175,16 @@ def test_an_unsafe_key_is_refused(client):
     response = client.post("/intake/leads", json=LEAD, headers={"Idempotency-Key": "x" * 101})
 
     assert response.status_code == 422
+
+
+def test_a_bot_filling_the_honeypot_stores_nothing(client, session):
+    client.post(
+        "/webhooks", json={"url": "https://n8n.example.com/hook", "events": ["lead.received"]}
+    )
+
+    response = client.post("/intake/leads", json={**LEAD, "website": "http://spam.example"})
+
+    assert response.status_code == 202
+    assert response.content == b""
+    assert client.get("/contacts").json()["total"] == 0
+    assert session.query(WebhookDelivery).count() == 0
