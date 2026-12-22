@@ -134,7 +134,8 @@ sequenceDiagram
   a second instance doesn't send the same delivery; on PostgreSQL it also skips rows another
   dispatcher has locked. If it dies mid-way, the delivery comes back after the lease.
 - **Retries.** After a failure: 1 minute, 5 minutes, 30 minutes, 2 hours, 12 hours, then
-  `failed`. Delivery is at least once; the event ID lets a receiver drop duplicates.
+  `failed`, or longer when a `429` or `503` asks for it with `Retry-After`. A `410 Gone`
+  pauses the webhook. Delivery is at least once; the event ID lets a receiver drop duplicates.
 - **SSRF.** A URL must be `https`, and its host must not be this machine or a private address,
   checked when the webhook is saved and again, after DNS resolution, before each send.
   Redirects are not followed.
