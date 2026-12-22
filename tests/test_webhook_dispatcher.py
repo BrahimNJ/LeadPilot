@@ -169,3 +169,40 @@ def test_a_claimed_delivery_is_hidden_from_another_dispatcher(session, clock):
     assert claimed == [delivery]
     assert dispatcher._claim(session, clock.now, limit=10) == []
     assert dispatcher._claim(session, clock.now + dispatcher.LEASE, limit=10) == [delivery]
+
+
+@pytest.mark.parametrize(
+    ("status", "header", "expected"),
+    [
+        (429, "120", timedelta(seconds=120)),
+        (503, "30", timedelta(seconds=30)),
+        (429, "999999", BACKOFF[-1]),
+        (429, "Wed, 21 Oct 2026 07:28:00 GMT", None),
+        (500, "120", None),
+        (429, None, None),
+    ],
+)
+def test_retry_after_is_read_from_throttling_answers(status, header, expected):
+    headers = {"Retry-After": header} if header else {}
+
+    assert dispatcher.retry_after(httpx.Response(status, headers=headers)) == expected
+
+
+def test_a_throttled_delivery_waits_as_long_as_asked(session, clock):
+    delivery = queue(session)
+    transport = httpx.MockTransport(lambda r: httpx.Response(429, headers={"Retry-After": "900"}))
+
+    with httpx.Client(transport=transport) as client:
+        deliver_due(session, client, allow_private=True)
+
+    assert delivery.next_attempt_at.replace(tzinfo=UTC) == clock.now + timedelta(seconds=900)
+
+
+def test_a_short_retry_after_never_shortens_the_backoff(session, clock):
+    delivery = queue(session)
+    transport = httpx.MockTransport(lambda r: httpx.Response(503, headers={"Retry-After": "1"}))
+
+    with httpx.Client(transport=transport) as client:
+        deliver_due(session, client, allow_private=True)
+
+    assert delivery.next_attempt_at.replace(tzinfo=UTC) == clock.now + BACKOFF[0]
