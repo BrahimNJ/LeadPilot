@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -181,3 +181,7 @@ class LeadReceived(BaseModel):
     contact: ContactOut
     created: bool = Field(description="false: the email matched an existing contact")
     activity_id: int | None = Field(description="The note holding the message, if any")
+
+
+class DeliveryDetail(DeliveryOut):
+    payload: dict[str, Any] = Field(description="Exactly what was, or will be, sent")
