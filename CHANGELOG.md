@@ -6,7 +6,13 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-22
+
 ### Added
+
+- Read-only API keys: `python -m app.cli keys create NAME --read-only` (`make key-read`)
+  makes a key that can call every `GET` and gets `403` on anything else. Existing keys keep
+  full access, and `keys list` shows each key's scope
 
 - Old webhook deliveries are deleted: delivered and failed ones after
   `WEBHOOK_RETENTION_DAYS` (30 by default), once an hour by the background loop, or with
@@ -133,6 +139,7 @@ First release: companies, contacts, a forward-only deals pipeline, an activity t
 and a Claude copilot for lead scoring, relationship summaries and follow-up drafts, with
 an offline fallback. Container image and Cloud Run deployment guide.
 
+[0.6.1]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.3.0...v0.4.0
