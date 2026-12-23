@@ -1,0 +1,132 @@
+{
+  "name": "LeadPilot: weekly pipeline brief from the CRM agent",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "ac4df7cf-9794-5f0d-a2d9-67b8c30731f6",
+      "name": "Mondays at 8",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_URL }}/ask",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"question\": \"Which open deals need attention this week, and why? For each one, check what happened to similar won or lost deals and suggest one next step. Keep it short.\"\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "49d9b1f0-c02b-54ab-ad15-4695326db88e",
+      "name": "Ask the CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadpilot-api-key",
+          "name": "LeadPilot API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One Slack message: the agent's answer and the records it cites.\nconst r = $input.first().json;\nif (r.mode !== 'agent') {\n  const lines = r.passages.map((p) => `• ${p.title}`);\n  return [{ json: { text: `*Pipeline brief* (offline: no AI key, the most relevant records)\\n${lines.join('\\n')}` } }];\n}\nconst sources = r.citations.map((c) => `[${c.number}] ${c.title}`);\nreturn [{ json: { text: `*Pipeline brief*\\n${r.answer}\\n\\n_Sources_\\n${sources.join('\\n')}` } }];\n"
+      },
+      "id": "388092cd-b447-5fc9-a92d-26e1dff4c59e",
+      "name": "Write the brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "65d56c9d-2d51-55f4-b52d-249f44603ba4",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slack",
+          "name": "Slack"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Mondays at 8": {
+      "main": [
+        [
+          {
+            "node": "Ask the CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask the CRM": {
+      "main": [
+        [
+          {
+            "node": "Write the brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the brief": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
