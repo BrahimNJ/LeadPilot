@@ -28,6 +28,7 @@ from app.routers import (
     deals,
     health,
     intake,
+    memory,
     stats,
     tasks,
     webhooks,
@@ -45,6 +46,7 @@ PROTECTED_ROUTERS = [
     tasks.contact_router,
     tasks.router,
     intake.router,
+    memory.router,
 ]
 
 
@@ -112,6 +114,10 @@ def create_app() -> FastAPI:
         openapi_tags=[
             {"name": "webhooks", "description": "Signed events for n8n and other automations"},
             {"name": "intake", "description": "Leads from forms and workflows"},
+            {
+                "name": "memory",
+                "description": "Search the CRM, ask it questions, learn from similar deals",
+            },
         ],
     )
     settings = get_settings()
