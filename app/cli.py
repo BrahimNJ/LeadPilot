@@ -1,4 +1,4 @@
-"""Admin commands: `python -m app.cli keys create|list|revoke` and `webhooks prune`."""
+"""Admin commands: `python -m app.cli keys create|list|revoke`, `webhooks prune`, `memory`."""
 
 import argparse
 import sys
@@ -8,6 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import create_key, revoke_key
+from app.memory.embeddings import Embedder
+from app.memory.index import sync
+from app.memory.search import search
 from app.models import ApiKey, utcnow
 from app.webhooks.cleanup import prune_deliveries
 
@@ -31,12 +34,23 @@ def _parser() -> argparse.ArgumentParser:
     )
     prune = webhooks.add_parser("prune", help="delete old delivered and failed deliveries")
     prune.add_argument("--days", type=int, default=30, help="keep this many days (default 30)")
+    memory = groups.add_parser("memory", help="the CRM's searchable memory").add_subparsers(
+        dest="action", required=True
+    )
+    memory.add_parser("reindex", help="bring the search index up to date")
+    find = memory.add_parser("search", help="search notes, emails, calls and deals")
+    find.add_argument("query")
+    find.add_argument("--limit", type=int, default=5)
     return parser
 
 
-def run(argv: Sequence[str], open_session: Callable[[], Session]) -> int:
+def run(
+    argv: Sequence[str], open_session: Callable[[], Session], embedder: Embedder | None = None
+) -> int:
     args = _parser().parse_args(argv)
     with open_session() as session:
+        if args.group == "memory":
+            return _memory(session, args, embedder)
         if args.group == "webhooks":
             count = prune_deliveries(session, args.days, utcnow())
             print(f"{count} deliveries deleted.")
@@ -66,6 +80,26 @@ def run(argv: Sequence[str], open_session: Callable[[], Session]) -> int:
     return 0
 
 
+def _memory(session: Session, args: argparse.Namespace, embedder: Embedder | None) -> int:
+    if args.action == "reindex":
+        report = sync(session, embedder)
+        session.commit()
+        print(
+            f"{report.added} added, {report.updated} updated, {report.removed} removed,"
+            f" {report.embedded} embedded."
+        )
+        if report.embedding_error:
+            print(f"Embeddings skipped: {report.embedding_error}", file=sys.stderr)
+        return 0
+    results = search(session, args.query, args.limit, embedder=embedder)
+    session.commit()
+    if not results.hits:
+        print("Nothing matches.")
+    for hit in results.hits:
+        print(f"{hit.source:<14} {hit.title}")
+    return 0
+
+
 def main() -> None:  # pragma: no cover  (wiring only, `run` is tested)
     from app.config import get_settings
     from app.db import SessionLocal, engine
@@ -73,7 +107,9 @@ def main() -> None:  # pragma: no cover  (wiring only, `run` is tested)
 
     if get_settings().run_migrations:
         migrate(engine)
-    sys.exit(run(sys.argv[1:], SessionLocal))
+    from app.memory.embeddings import from_settings
+
+    sys.exit(run(sys.argv[1:], SessionLocal, from_settings(get_settings())))
 
 
 if __name__ == "__main__":  # pragma: no cover
