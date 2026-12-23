@@ -1,6 +1,8 @@
 """Copilot backed by Claude, through the official Anthropic SDK."""
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Literal
 
 import anthropic
@@ -60,6 +62,21 @@ def build_prompt(task: str, ctx: ContactContext) -> str:
     return f"<crm_record>\n{escape_markup(render(ctx))}\n</crm_record>\n\n{task}"
 
 
+@contextmanager
+def provider_errors() -> Iterator[None]:
+    """Turn the SDK's errors into the copilot's, which the API maps to clean HTTP errors."""
+    try:
+        yield
+    except anthropic.APIConnectionError as exc:
+        log.warning("copilot unreachable: %s", exc)
+        raise CopilotUnavailable("the AI provider could not be reached") from exc
+    except anthropic.RateLimitError as exc:
+        raise CopilotUnavailable("the AI provider is rate limiting us, retry shortly") from exc
+    except anthropic.APIStatusError as exc:
+        log.error("copilot request failed with HTTP %s: %s", exc.status_code, exc.message)
+        raise CopilotUnavailable("the AI provider returned an error") from exc
+
+
 class ClaudeCopilot:
     def __init__(
         self,
@@ -92,25 +109,18 @@ class ClaudeCopilot:
     def _ask[T: BaseModel](self, task: str, ctx: ContactContext, output: type[T]) -> T:
         prompt = build_prompt(task, ctx)
         try:
-            response = self._client.beta.messages.parse(
-                model=self._model,
-                max_tokens=16000,
-                system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": prompt}],
-                output_format=output,
-                output_config={"effort": self._effort},
-                # If the model declines, let the API retry on a fallback model in the same call.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-            )
-        except anthropic.APIConnectionError as exc:
-            log.warning("copilot unreachable: %s", exc)
-            raise CopilotUnavailable("the AI provider could not be reached") from exc
-        except anthropic.RateLimitError as exc:
-            raise CopilotUnavailable("the AI provider is rate limiting us, retry shortly") from exc
-        except anthropic.APIStatusError as exc:
-            log.error("copilot request failed with HTTP %s: %s", exc.status_code, exc.message)
-            raise CopilotUnavailable("the AI provider returned an error") from exc
+            with provider_errors():
+                response = self._client.beta.messages.parse(
+                    model=self._model,
+                    max_tokens=16000,
+                    system=SYSTEM_PROMPT,
+                    messages=[{"role": "user", "content": prompt}],
+                    output_format=output,
+                    output_config={"effort": self._effort},
+                    # If the model declines, let the API retry on a fallback model in the same call.
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                )
         except ValidationError as exc:
             # Structured outputs make this rare, but a truncated answer can still fail to parse.
             log.error("copilot answer did not match %s: %s", output.__name__, exc)
