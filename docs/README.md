@@ -5,7 +5,8 @@
 | Use the API, step by step | [User guide](user-guide.md) |
 | Understand how it is built | [How it works](how-it-works.md) |
 | See every setting | [Configuration](configuration.md) |
-| Measure the quality of the AI scores | [Evaluation](evaluation.md) |
+| Ask the CRM questions, find similar deals | [User guide: the CRM memory](user-guide.md#the-crm-memory) |
+| Measure the quality of the AI | [Evaluation](evaluation.md) |
 | Deploy it | [Deployment on Cloud Run](deploy-gcp.md) |
 | Connect n8n | [LeadPilot with n8n](../integrations/n8n/README.md) |
 | Report a security problem | [Security policy](../SECURITY.md) |
@@ -18,3 +19,4 @@
 3. [An in-memory rate limiter](adr/0003-in-memory-rate-limit.md)
 4. [Webhooks through an outbox table](adr/0004-webhooks-through-an-outbox.md)
 5. [API keys, stored as a hash](adr/0005-api-keys.md)
+6. [A CRM memory: hybrid search, a read-only agent, cited answers](adr/0006-crm-memory.md)
