@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     llm_model: str = "claude-opus-5-5"
     llm_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
 
+    # Without a key the CRM memory searches on words alone (BM25). With one, passages are
+    # also embedded, and a search matches by meaning too.
+    voyage_api_key: str | None = None
+    embedding_model: str = "voyage-3.5"
+
 
 @lru_cache
 def get_settings() -> Settings:
