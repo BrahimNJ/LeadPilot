@@ -12,6 +12,7 @@ import pytest
 from app.domain.events import EventType
 from app.main import create_app
 from app.models import WebhookDelivery
+from app.routers.memory import AskIn
 from app.schemas import LeadIn, TaskIn
 from app.webhooks.dispatcher import body_of
 from app.webhooks.signing import sign
@@ -70,7 +71,9 @@ def test_every_http_node_calls_a_real_endpoint_with_the_api_key():
         assert "httpHeaderAuth" in node["credentials"]
 
 
-@pytest.mark.parametrize(("suffix", "schema"), [("/tasks", TaskIn), ("/intake/leads", LeadIn)])
+@pytest.mark.parametrize(
+    ("suffix", "schema"), [("/tasks", TaskIn), ("/intake/leads", LeadIn), ("/ask", AskIn)]
+)
 def test_request_bodies_only_use_fields_the_api_knows(suffix, schema):
     bodies = [
         node["parameters"]["jsonBody"]
@@ -169,3 +172,46 @@ def test_the_n8n_check_refuses_anything_else(secret, age, tamper, error):
 def test_workflow_names_say_they_belong_to_leadpilot(path):
     # In an n8n instance with many workflows, they sort and search together.
     assert load(path)["name"].startswith("LeadPilot: ")
+
+
+BRIEF_HARNESS = """
+const [code, response] = process.argv.slice(1);
+const $input = { first: () => ({ json: JSON.parse(response) }) };
+console.log(JSON.stringify(new Function('$input', code)($input)));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        (
+            {
+                "mode": "agent",
+                "answer": "Kibo is waiting on a security questionnaire.[1]",
+                "citations": [{"number": 1, "title": "Email with Sarah Klein"}],
+            },
+            "*Pipeline brief*\nKibo is waiting on a security questionnaire.[1]\n\n"
+            "_Sources_\n[1] Email with Sarah Klein",
+        ),
+        (
+            {"mode": "offline", "passages": [{"title": "Note A"}, {"title": "Note B"}]},
+            "*Pipeline brief* (offline: no AI key, the most relevant records)\n• Note A\n• Note B",
+        ),
+    ],
+)
+def test_the_weekly_brief_lists_the_answer_and_its_sources(response, expected):
+    code = next(
+        node["parameters"]["jsCode"]
+        for _, node in nodes_of("n8n-nodes-base.code")
+        if node["name"] == "Write the brief"
+    )
+    result = subprocess.run(
+        [NODE, "-e", BRIEF_HARNESS, code, json.dumps(response)],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        timeout=30,
+    )
+
+    assert json.loads(result.stdout) == [{"json": {"text": expected}}]
