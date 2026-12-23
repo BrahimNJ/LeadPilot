@@ -100,3 +100,20 @@ def test_an_unused_key_was_never_used(cli, capsys):
     cli("keys", "list")
 
     assert "last used never" in capsys.readouterr().out
+
+
+def test_memory_search_and_reindex(cli, session, capsys):
+    from app.models import Activity, Contact
+
+    contact = Contact(first_name="Ines", last_name="Moreau", email="ines@helio.io")
+    session.add_all([contact, Activity(contact=contact, kind="call", subject="Pricing objection")])
+    session.commit()
+
+    assert cli("memory", "reindex") == 0
+    assert capsys.readouterr().out == "1 added, 0 updated, 0 removed, 0 embedded.\n"
+
+    assert cli("memory", "search", "pricing") == 0
+    assert "Call with Ines Moreau" in capsys.readouterr().out
+
+    assert cli("memory", "search", "kubernetes") == 0
+    assert capsys.readouterr().out == "Nothing matches.\n"
