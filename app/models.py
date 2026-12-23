@@ -182,3 +182,28 @@ class IntakeRequest(Base):
     created: Mapped[bool] = mapped_column(Boolean)
     activity_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MemoryDocument(Base):
+    """One searchable passage of the CRM's memory: an activity or a deal, as plain text.
+
+    Rebuilt from the records it comes from whenever they change (see app.memory.index), so it
+    can always be dropped and rebuilt. It exists to keep what is slow to compute, the
+    embedding, between two searches.
+    """
+
+    __tablename__ = "memory_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # "activity:12" or "deal:3": the record the passage comes from, and its citation key.
+    source: Mapped[str] = mapped_column(String(40), unique=True)
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(300))
+    text: Mapped[str] = mapped_column(Text)
+    # SHA-256 of title and text: the passage is re-embedded only when it changes.
+    digest: Mapped[str] = mapped_column(String(64))
+    embedding: Mapped[list[float] | None] = mapped_column(JSON)
+    embedding_model: Mapped[str | None] = mapped_column(String(100))
+    indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
