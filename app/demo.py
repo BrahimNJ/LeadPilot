@@ -12,6 +12,10 @@ COMPANIES = [
     ("Kibo Logistics", "kibo.example.com", "Logistics", "201-1000"),
     ("Brightwave Studio", "brightwave.example.org", "Media", "11-50"),
     ("Nordlicht Energie", "nordlicht.example.net", "Energy", "1000+"),
+    # Closed deals with a history, so the memory has past outcomes to learn from.
+    ("Helix Freight", "helix.example.com", "Logistics", "201-1000"),
+    ("Polar Grid", "polargrid.example.net", "Energy", "1000+"),
+    ("Atelier Nova", "ateliernova.example.org", "Media", "11-50"),
 ]
 
 # first name, last name, email, role, company index
@@ -21,6 +25,9 @@ CONTACTS = [
     ("Ines", "Garcia", "ines@brightwave.example.org", "Founder", 1),
     ("Lukas", "Weber", "l.weber@nordlicht.example.net", "Procurement Manager", 2),
     ("Amara", "Diallo", "amara.diallo@example.com", "Freelance consultant", None),
+    ("Marco", "Rossi", "marco.rossi@helix.example.com", "CTO", 3),
+    ("Elena", "Novak", "e.novak@polargrid.example.net", "Head of Sales Operations", 4),
+    ("Chloe", "Martin", "chloe@ateliernova.example.org", "Founder", 5),
 ]
 
 # title, amount, stage, contact index
@@ -30,6 +37,9 @@ DEALS = [
     ("Studio CRM setup", 3500, Stage.WON, 2),
     ("Energy sales team rollout", 42000, Stage.PROPOSAL, 3),
     ("Consulting partnership", 6000, Stage.LOST, 4),
+    ("Fleet tracking rollout", 18000, Stage.LOST, 5),
+    ("Sales team CRM", 38000, Stage.WON, 6),
+    ("Agency pipeline", 4000, Stage.LOST, 7),
 ]
 
 # contact index, kind, subject, body, days ago
@@ -41,6 +51,24 @@ ACTIVITIES = [
     (3, "email", "Proposal sent", "Three options, from 30k to 50k.", 6),
     (3, "call", "Follow-up on the proposal", "Budget approval expected next quarter.", 1),
     (4, "call", "Intro call", "No budget this year.", 45),
+    (5, "meeting", "Security review", "Their CISO asked for our SOC 2 report and a pentest.", 70),
+    (
+        5,
+        "note",
+        "Deal lost",
+        "Security questionnaire unanswered for three weeks; they chose a vendor with SOC 2.",
+        50,
+    ),
+    (
+        6,
+        "call",
+        "Procurement process",
+        "Procurement needs three quotes and a security annex; legal review takes four weeks.",
+        95,
+    ),
+    (6, "note", "Contract signed", "Won after we offered a 90-day pilot with an exit clause.", 60),
+    (7, "call", "Pricing objection", "Per-seat price too high for a team of six.", 40),
+    (7, "note", "Deal lost", "They went back to a free spreadsheet template.", 30),
 ]
 
 
