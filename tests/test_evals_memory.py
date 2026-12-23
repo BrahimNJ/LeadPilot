@@ -16,7 +16,7 @@ def test_the_dataset_loads_and_every_expected_record_exists():
 
 def test_a_question_expecting_an_unknown_record_is_rejected(tmp_path):
     (tmp_path / "bad.yaml").write_text(
-        "customers: []\nquestions:\n  - {question: \"Who\", expected: [nobody]}\n", encoding="utf-8"
+        'customers: []\nquestions:\n  - {question: "Who", expected: [nobody]}\n', encoding="utf-8"
     )
 
     with pytest.raises(DatasetError, match="nobody"):
