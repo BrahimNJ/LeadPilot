@@ -8,6 +8,8 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 | `ANTHROPIC_API_KEY` | empty | Enables Claude. Empty: the copilot uses its offline rules |
 | `LLM_MODEL` | `claude-opus-5-5` | Claude model |
 | `LLM_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh` or `max` |
+| `VOYAGE_API_KEY` | empty | Embeddings for the CRM memory. Empty: search on words only |
+| `EMBEDDING_MODEL` | `voyage-3.5` | Voyage embedding model |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `CORS_ORIGINS` | `[]` | Browser origins allowed to call the API, as a JSON list |
 | `MAX_BODY_BYTES` | `1048576` | Largest request body accepted |
@@ -26,7 +28,10 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 - Turn `REQUIRE_API_KEY` on for any deployment that holds real data. It is off by default so
   that the public demo and a fresh local install open without a key, and the app says so in
   its logs at startup.
-- Keep `ANTHROPIC_API_KEY` and any database password in a secret manager in production.
+- Keep `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and any database password in a secret manager
+  in production.
+- With `VOYAGE_API_KEY` set, the text of notes, emails and deals is sent to Voyage AI to be
+  embedded. Changing `EMBEDDING_MODEL` re-embeds every passage at the next search.
 - Set `TRUST_FORWARDED_FOR=true` only behind a proxy that appends the client address, as Cloud
   Run does. Otherwise a client could pick its own identity.
 - Keep `WEBHOOK_ALLOW_PRIVATE_URLS` off on a server: with it on, anyone who can create a
