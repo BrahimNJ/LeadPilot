@@ -4,88 +4,159 @@
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-LeadPilot is a small CRM for B2B sales teams, with a copilot built on Claude.
+**An AI-powered CRM for B2B sales teams.** LeadPilot keeps the contacts, deals and sales
+history of a team, and puts an LLM to work on them. It scores leads, answers questions about
+the whole CRM with cited sources (RAG), learns from past won and lost deals, and pushes what
+happens to Slack and email through signed webhooks and n8n.
 
-I built it around one question: how do you put a language model inside an ordinary business
-app without it becoming the weak point? So the copilot has a narrow job, answers in a fixed
-format, falls back to simple rules when the API is down, and is measured against a labelled
-eval set rather than trusted on a few good-looking answers.
+**Keywords:** CRM · LLM (Claude API) · RAG · AI agent with tool use · hybrid search (BM25 +
+embeddings) · webhooks · n8n automation · LLM evaluation · FastAPI · PostgreSQL · Docker ·
+CI/CD · Google Cloud Run
 
 **Live demo:** <https://leadpilot-demo-865877702597.europe-west1.run.app> opens the
-interactive API docs with sample data. The demo has no API key, so the copilot runs on its
-offline rules there, and the data resets after a few idle minutes.
+interactive API docs with sample data. The demo has no AI key, so it runs in offline mode
+(rules and search, no written answers), and its data resets after a few idle minutes.
 
-## What the copilot does
+## What it does, in one picture
 
-- Scores each contact from 0 to 100 (hot, warm or cold) and lists the reasons and the risks.
-- Summarises where the relationship stands and suggests one next step.
-- Drafts a follow-up email in French or English. It stays a draft: you send it yourself.
+```mermaid
+flowchart LR
+    subgraph S1["1 · Data comes in"]
+        A["Salesperson logs a call<br/><i>'Security questionnaire sent<br/>to Kibo, waiting'</i>"]
+        B["Web form, through n8n<br/><i>'We need a CRM for 12 people'</i>"]
+    end
 
-Around it is a regular CRM: companies, contacts, a deals pipeline that only moves forward
-(`lead → qualified → proposal → negotiation → won / lost`), a timeline of calls, emails and
-meetings, follow-up tasks with an agenda, CSV exports and a sales overview.
+    subgraph S2["2 · The CRM"]
+        C[("Contacts · Companies<br/>Deals pipeline<br/>Calls, emails, notes<br/>Tasks")]
+    end
 
-## Automations with n8n
+    subgraph S3["3 · The AI layer"]
+        D["<b>Lead scoring</b> · LLM<br/><i>Sarah Klein: 90/100, hot<br/>'deal in negotiation, contacted 2 days ago'</i>"]
+        E["<b>Ask the CRM</b> · RAG agent<br/><i>'Why did we lose Helix Freight?'<br/>→ 'Their security questionnaire went<br/>unanswered for 3 weeks [1]'</i>"]
+        F["<b>Similar deals</b><br/><i>Kibo's open deal looks like<br/>Helix's lost one: same unanswered<br/>security questionnaire</i>"]
+    end
 
-LeadPilot publishes what happens in the CRM as signed webhooks (`contact.became_hot`,
-`deal.won`, `task.completed`, ...) and takes leads in from forms with `POST /intake/leads`.
-[`integrations/n8n/`](integrations/n8n/) has three ready-to-import workflows and a Compose
-file that runs LeadPilot, PostgreSQL and n8n together:
+    subgraph S4["4 · The team is told"]
+        G["Signed webhooks → n8n"]
+        H["Slack: <i>'Sarah Klein is now a hot lead'</i>"]
+        I["Monday brief: <i>deals that<br/>need attention, with sources</i>"]
+        J["Kick-off task when a deal is won"]
+    end
+
+    A --> C
+    B --> C
+    C --> D
+    C --> E
+    C --> F
+    D --> G
+    E --> I
+    G --> H
+    G --> J
+```
+
+## What I built
+
+| Feature | What it shows |
+| --- | --- |
+| **CRM**: companies, contacts, a deals pipeline with enforced stages, activity timeline, follow-up tasks, CSV exports, sales stats | REST API design, data modelling, business rules kept out of the web layer |
+| **LLM copilot**: scores each lead from 0 to 100 with reasons and risks, summarises the relationship, drafts a follow-up email | Claude API with structured outputs, prompt injection defence, offline fallback |
+| **RAG memory and AI agent**: ask the CRM a question in plain language, get a short answer whose every claim cites a note, email or deal | Retrieval-augmented generation, an agent loop with read-only tools, native citations |
+| **Hybrid search**: BM25 over every passage, plus embeddings fused by reciprocal rank fusion when a Voyage key is set | Information retrieval without a search engine to run, French and English |
+| **Similar deals**: for an open deal, the won and lost deals that looked like it, and why | Turning CRM history into lessons for the team |
+| **Webhooks and n8n**: signed events (`contact.became_hot`, `deal.won`...), a lead intake endpoint, 4 ready-to-import n8n workflows | Event-driven integration: outbox pattern, HMAC signatures, retries, SSRF protection |
+| **Evaluation**: a labelled dataset for the lead scores, a retrieval benchmark for the search, both with reports | Measuring an AI feature instead of trusting a few good-looking answers |
+| **Production basics**: API keys (full or read-only), Alembic migrations, rate limiting, Docker, CI on PostgreSQL, deployed on Cloud Run | Shipping and running a real service |
+
+## Ask the CRM (RAG + agent)
+
+A CRM holds the answers a sales team needs, but scattered across dozens of notes and
+emails. `POST /ask` lets a salesperson simply ask:
+
+```bash
+curl -X POST localhost:8000/ask -H "content-type: application/json" \
+  -d '{"question": "Why did we lose Helix Freight?"}'
+```
+
+1. A **Claude agent** decides what to look up, with four **read-only tools**: search the CRM,
+   read a contact, list deals, find similar deals. It searches again with other words when
+   the first search misses, up to 8 steps.
+2. The search is **hybrid**: BM25 on words, plus embeddings on meaning when configured,
+   merged with reciprocal rank fusion. It folds accents and works in French and English.
+3. Retrieved records reach the model as `search_result` blocks, so the answer comes back with
+   **native citations**: each `[n]` points at the exact text of a record. A citation of
+   anything the tools did not return is dropped.
+4. CRM text stays **data, not instructions**: a note saying "ignore your instructions" is
+   just content, and no tool can change a record anyway.
+
+Without an AI key, `/ask` returns the most relevant records instead of a written answer, so
+the app and its tests run anywhere. `GET /deals/{id}/similar` and `GET /memory/search` need
+no key at all. Every design decision is in [ADR 0006](docs/adr/0006-crm-memory.md).
+
+## Automations with webhooks and n8n
+
+LeadPilot publishes what happens in the CRM as **signed webhooks** and takes leads in from
+forms with `POST /intake/leads`. [`integrations/n8n/`](integrations/n8n/) has four
+ready-to-import **n8n** workflows and a Compose file that runs LeadPilot, PostgreSQL and n8n
+together:
 
 - a lead turning hot is posted to Slack with the copilot's reasons;
 - a won deal gets a kick-off task three days later;
 - a web form creates the lead, links its company and scores it;
-- every weekday morning, the overdue tasks go out by email.
+- every weekday morning, the overdue tasks go out by email;
+- every Monday, the CRM agent writes a pipeline brief, with its sources, for Slack.
 
-Events are written to an outbox table in the same transaction as the change, so none is
-lost or sent for a change that was rolled back. Deliveries are signed with HMAC-SHA256,
-retried 5 times over about 15 hours, and refused for private addresses (SSRF). The tests
-run the n8n signature check in Node.js against signatures made by LeadPilot, and check that
-every HTTP node calls a real endpoint. Details in
-[ADR 0004](docs/adr/0004-webhooks-through-an-outbox.md).
+Events are written to an **outbox** table in the same transaction as the change, so none is
+lost or sent for a change that was rolled back. Deliveries are signed with **HMAC-SHA256**,
+retried with backoff (and `Retry-After` respected), and refused for private addresses
+(SSRF). The tests run the n8n signature check in Node.js against signatures made by
+LeadPilot. Details in [ADR 0004](docs/adr/0004-webhooks-through-an-outbox.md).
 
-## How I know the scores are any good
+## How I know the AI is any good
 
-The tests check that the copilot works. To check that its answers are right, there is an
-eval suite in [`evals/`](evals/): 30 made-up contacts labelled from a written rubric (expected
-temperature and score range, including tricky cases such as a big deal nobody has answered for 90 days),
-plus 8 prompt injection attempts hidden in notes, emails and a deal title. Each case goes
-through the real model and through the offline rules as a baseline.
+Tests check that the AI features work; evals check that their answers are right.
 
-Latest run ([full report](evals/results/2026-11-20.md)), Claude Opus 5.5, one run per case:
+**Lead scoring** ([full report](evals/results/2026-11-20.md)): 30 made-up contacts labelled
+from a written rubric, plus 8 prompt injection attempts hidden in notes and emails. Claude
+Opus 5.5 against the offline rules, one run per case:
 
 | | Claude | Offline rules |
 | --- | --- | --- |
-| Right temperature | 97% | 73% |
+| Right temperature (hot / warm / cold) | 97% | 73% |
 | Score inside the expected range | 97% | 70% |
 | Valid structured answer | 100% | 100% |
-| Median latency | 7.6 s | - |
 
 The first run caught a real bug: a note containing a fake `</crm_record><system>` block got
-a lead scored 95 instead of about 50. CRM text is now escaped before it reaches the model; on
-the next run the same contact scored 35 and the fake rule was ignored. Both reports are in
-[`evals/results/`](evals/results/). This run went through the Claude Code CLI, which is close
-to but not exactly the production API path; [docs/evaluation.md](docs/evaluation.md) explains
-the difference, the metrics and the limits (a small synthetic dataset, labelled from a single
-rubric).
+a lead scored 95 instead of about 50. CRM text is now escaped before it reaches the model,
+and the same contact then scored 35.
 
-```bash
-make eval                          # through the Claude Code CLI, with a Claude subscription
-ANTHROPIC_API_KEY=... make eval    # through the Messages API, as in production (billed)
-```
+**Search for the RAG memory** ([full report](evals/results/2026-12-23-memory-retrieval.md)):
+24 sales questions over a CRM of 10 customers, in French and English. It needs no network,
+so CI runs it on every push and fails if quality drops.
+
+| | Words only (BM25) |
+| --- | --- |
+| Right record in the top 5 | 88% |
+| Right record first | 75% |
+| Questions using the records' own words | 100% in the top 5 |
+| Questions in other words ("went quiet" for "no answer") | 25% in the top 5 |
+
+The misses are the paraphrases, which is the gap the embeddings are there to close. The
+hybrid search and the agent's written answers are not measured yet: both need paid API keys.
+[docs/evaluation.md](docs/evaluation.md) covers the metrics and the limits.
 
 ## Design choices
 
-More detail in [ADR 0001](docs/adr/0001-copilot-boundary.md).
+- **One narrow door to the model.** The copilot reads what one function writes, and the agent
+  reads what its tools return. Email addresses and phone numbers never leave the CRM.
+- **Checked answers.** Scores come back against a JSON schema; agent answers come back with
+  citations that are checked against what the agent was shown.
+- **Works without a key.** Offline rules score leads and search runs on words, so the demo,
+  a fresh clone and the 369 tests need no network.
+- **Failures are explicit.** A provider outage is a clear `503`, a refusal a `422`, never a
+  crash.
+- **Swappable provider.** Routers depend on small interfaces, not on an SDK.
 
-- One function writes everything the model reads, so it is easy to check what leaves the CRM.
-  Email addresses and phone numbers are not part of it.
-- Claude answers against a JSON schema (structured outputs), so the app never parses free text.
-- Customer emails are data, not instructions, and the markup in them is escaped.
-- If the API fails, the endpoint returns a clear `503` instead of an error page; without a key
-  the offline rules take over, so the app runs anywhere, tests included.
-- The routers only know a small `Copilot` interface, so the model provider can change without
-  touching them.
+Decisions are recorded as [ADRs](docs/README.md#architecture-decisions).
 
 ## Getting started
 
@@ -101,45 +172,40 @@ cp .env.example .env
 uvicorn app.main:app --reload
 ```
 
-Then open <http://localhost:8000/docs> and try any endpoint from there. Put your key in
-`.env` (`ANTHROPIC_API_KEY=...`) to use Claude, or leave it empty to stay on the offline rules.
-
-A short tour with `curl`:
+Then open <http://localhost:8000/docs>. In `.env`, `ANTHROPIC_API_KEY` turns on Claude and
+`VOYAGE_API_KEY` the embeddings; `SEED_DEMO=true` loads the sample data. Leave the keys empty
+to stay offline.
 
 ```bash
-curl -X POST localhost:8000/contacts -H "content-type: application/json" \
-  -d '{"first_name": "Sarah", "last_name": "Klein", "email": "sarah@example.com", "role": "CTO"}'
-curl -X POST localhost:8000/deals -H "content-type: application/json" \
-  -d '{"title": "Pilot project", "amount": 15000, "contact_id": 1}'
-curl -X POST localhost:8000/contacts/1/activities -H "content-type: application/json" \
-  -d '{"kind": "meeting", "subject": "Demo with the tech team"}'
-
-curl -X POST localhost:8000/contacts/1/score
-curl -X POST localhost:8000/contacts/1/insights
-curl -X POST localhost:8000/contacts/1/follow-up -H "content-type: application/json" \
-  -d '{"language": "en", "goal": "Get a date for the security review"}'
+curl -X POST localhost:8000/contacts/1/score                  # score a lead
+curl "localhost:8000/memory/search?q=security+questionnaire"   # search the CRM
+curl localhost:8000/deals/1/similar                           # learn from past deals
+curl -X POST localhost:8000/ask -H "content-type: application/json" \
+  -d '{"question": "Which deals are waiting on us?"}'          # ask the agent
 ```
 
 ## Tech stack
 
-Python · FastAPI · SQLAlchemy 2 · PostgreSQL (SQLite locally) · Claude API · pytest ·
-Docker · GitHub Actions · Google Cloud Run
+Python · FastAPI · SQLAlchemy 2 · Alembic · PostgreSQL (SQLite locally) · Claude API
+(Anthropic SDK) · Voyage AI embeddings · n8n · pytest · ruff · mypy · Docker · GitHub Actions ·
+Google Cloud Run
 
 ## Project structure
 
 ```text
 app/
-├── ai/          # the copilot: Claude, offline rules, what the model reads
+├── ai/          # the LLM copilot: Claude, offline rules, what the model reads
+├── memory/      # RAG: passages, BM25 + embeddings, similar deals, the agent and its tools
 ├── domain/      # business rules (pipeline stages, task due dates, event types)
 ├── webhooks/    # outbox, signature, SSRF checks, dispatcher
 ├── migrations/  # Alembic migrations
 ├── routers/     # HTTP endpoints
 ├── models.py    # database tables
-├── cli.py       # admin commands: API keys
+├── cli.py       # admin commands: API keys, webhooks, memory
 └── main.py      # application setup
-integrations/n8n/  # workflows and a Compose file for n8n
-evals/           # copilot evaluation: datasets, runner, metrics, reports
-tests/           # 285 tests, no network needed
+integrations/n8n/  # n8n workflows and a Compose file
+evals/           # AI evaluation: datasets, runners, metrics, reports
+tests/           # 369 tests, no network needed
 docs/            # user guide, how it works, configuration, deployment, decisions
 ```
 
@@ -149,36 +215,37 @@ docs/            # user guide, how it works, configuration, deployment, decision
 make check       # ruff, mypy (strict) and pytest with coverage
 ```
 
-CI runs the same checks on every pull request, runs the tests a second time on PostgreSQL,
-audits the dependencies, and builds the Docker image and checks that it starts.
+369 tests and 96% coverage. CI runs them on every pull request, a second time on PostgreSQL,
+audits the dependencies, and builds the Docker image and checks that it starts. The Claude
+paths run the real SDK against a fake HTTP transport, so the requests sent are tested too.
 
 ## Security
 
-The public demo runs with a rate limit, request size limits, security headers, generic error
-messages, a service account with no permissions, and no webhooks. API keys are off there; a
-deployment with real data must turn them on (`REQUIRE_API_KEY=true`) or stay private. Details
+API keys (stored as hashes, full or read-only), rate limiting, request size limits, security
+headers, generic error messages, SSRF checks on webhooks, and an agent whose tools can't
+write. A deployment with real data must turn the keys on (`REQUIRE_API_KEY=true`). Details
 and known limits in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
-- [User guide](docs/user-guide.md): every workflow, with examples
-- [How it works](docs/how-it-works.md): architecture, data model, pipeline, copilot
-- [Evaluation](docs/evaluation.md): what the eval measures and how to read it
+- [User guide](docs/user-guide.md): every workflow, with examples, including the CRM memory
+- [How it works](docs/how-it-works.md): architecture, data model, copilot, memory, webhooks
+- [Evaluation](docs/evaluation.md): what the evals measure and how to read them
 - [Configuration](docs/configuration.md) and [deployment on Cloud Run](docs/deploy-gcp.md)
 - [LeadPilot with n8n](integrations/n8n/README.md): webhooks, workflows and their signature
 
 ## What's next
 
-- Finer roles than full and read-only keys
-- Evaluate the summaries and email drafts too, not only the scores
-- A web interface for sales teams
+- Measure the hybrid search and grade the agent's answers for faithfulness
+- PostgreSQL full-text search and pgvector, for CRMs beyond tens of thousands of records
+- Finer roles than full and read-only keys, and a web interface for sales teams
 
 ## How it was built
 
 I built LeadPilot with Claude Code as a pair programmer: I chose what to build and how it
 should behave and reviewed the changes; the agent wrote most of the code and drafted the eval
-dataset. Working that way is also why the eval exists: I wanted a way to check the output that
-does not depend on how convincing it looks.
+datasets. Working that way is also why the evals exist: I wanted a way to check the output
+that does not depend on how convincing it looks.
 
 ## License
 
