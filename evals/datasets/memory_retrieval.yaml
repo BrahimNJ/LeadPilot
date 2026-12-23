@@ -1,0 +1,121 @@
+# Retrieval eval for the CRM memory: does a salesperson's question find the right records?
+#
+# The corpus is a small CRM: 10 customers, their deals and 32 activities, written the way
+# sales teams write (short, with product names, some in French). Each question lists the
+# records that answer it; a question is a hit at k when one of them is in the top k.
+#
+# Some questions use other words than the records on purpose ("went quiet" for "no
+# answer"): they measure what words alone miss, the gap embeddings are there to close.
+
+customers:
+  - company: {name: Kibo Logistics, industry: Logistics, size: 201-1000}
+    contact: {first_name: Sarah, last_name: Klein, role: CTO}
+    deals:
+      - {id: kibo-deal, title: Route planning pilot, amount: 15000, stage: negotiation}
+    activities:
+      - {id: kibo-demo, kind: meeting, subject: "Demo with the tech team", body: "They want an API to plug into their TMS."}
+      - {id: kibo-security, kind: email, subject: "Security questionnaire sent", body: "40 questions on data hosting and access control. Waiting for their answers."}
+      - {id: kibo-champion, kind: call, subject: "Champion update", body: "Sarah is pushing internally but the CFO has not seen the business case yet."}
+
+  - company: {name: Helix Freight, industry: Logistics, size: 201-1000}
+    contact: {first_name: Marco, last_name: Rossi, role: CTO}
+    deals:
+      - {id: helix-deal, title: Fleet tracking rollout, amount: 18000, stage: lost}
+    activities:
+      - {id: helix-review, kind: meeting, subject: "Security review", body: "Their CISO asked for our SOC 2 report and a pentest summary."}
+      - {id: helix-lost, kind: note, subject: "Deal lost", body: "Security questionnaire unanswered for three weeks; they chose a vendor that already had SOC 2."}
+
+  - company: {name: Polar Grid, industry: Energy, size: 1000+}
+    contact: {first_name: Elena, last_name: Novak, role: Head of Sales Operations}
+    deals:
+      - {id: polar-deal, title: Sales team CRM, amount: 38000, stage: won}
+    activities:
+      - {id: polar-procurement, kind: call, subject: "Procurement process", body: "Procurement needs three quotes and a security annex; legal review takes four weeks."}
+      - {id: polar-won, kind: note, subject: "Contract signed", body: "Won after we offered a 90-day pilot with an exit clause."}
+      - {id: polar-kickoff, kind: meeting, subject: "Kick-off", body: "Onboarding of 60 sales reps planned in two waves."}
+
+  - company: {name: Atelier Nova, industry: Media, size: 11-50}
+    contact: {first_name: Chloé, last_name: Martin, role: Fondatrice}
+    deals:
+      - {id: nova-deal, title: Agency pipeline, amount: 4000, stage: lost}
+    activities:
+      - {id: nova-price, kind: call, subject: "Objection sur le prix", body: "Le prix par utilisateur est trop élevé pour une équipe de six personnes."}
+      - {id: nova-lost, kind: note, subject: "Deal perdu", body: "Ils sont revenus à un modèle de tableur gratuit."}
+
+  - company: {name: Nordlicht Energie, industry: Energy, size: 1000+}
+    contact: {first_name: Lukas, last_name: Weber, role: Procurement Manager}
+    deals:
+      - {id: nordlicht-deal, title: Energy sales team rollout, amount: 42000, stage: proposal}
+    activities:
+      - {id: nordlicht-proposal, kind: email, subject: "Proposal sent", body: "Three options, from 30k to 50k EUR."}
+      - {id: nordlicht-budget, kind: call, subject: "Follow-up on the proposal", body: "Budget approval expected next quarter, the board meets in March."}
+
+  - company: {name: Brightwave Studio, industry: Media, size: 11-50}
+    contact: {first_name: Ines, last_name: Garcia, role: Founder}
+    deals:
+      - {id: bright-deal, title: Studio CRM setup, amount: 3500, stage: won}
+    activities:
+      - {id: bright-signed, kind: note, subject: "Contract signed", body: "Paid annually upfront in exchange for a 10 percent discount."}
+      - {id: bright-referral, kind: email, subject: "Referral", body: "Ines introduced us to two other studios in her network."}
+
+  - company: {name: Vega Retail, industry: Retail, size: 51-200}
+    contact: {first_name: Tom, last_name: Becker, role: Head of E-commerce}
+    deals:
+      - {id: vega-deal, title: Store teams CRM, amount: 12000, stage: qualified}
+    activities:
+      - {id: vega-demo, kind: meeting, subject: "Product demo", body: "Good reaction to the pipeline view; asked about Shopify integration."}
+      - {id: vega-silence, kind: note, subject: "No answer since the demo", body: "Three follow-ups over two weeks, nothing back."}
+
+  - company: {name: Orbit Pay, industry: Fintech, size: 51-200}
+    contact: {first_name: Olga, last_name: Ivanova, role: COO}
+    deals:
+      - {id: orbit-deal, title: Compliance team pilot, amount: 22000, stage: negotiation}
+    activities:
+      - {id: orbit-gdpr, kind: email, subject: "GDPR and data residency", body: "They need all customer data hosted in the EU and a signed DPA."}
+      - {id: orbit-competitor, kind: call, subject: "Competitor in the loop", body: "They are also evaluating HubSpot; our edge is the AI scoring and the price."}
+      - {id: orbit-timeline, kind: meeting, subject: "Timeline", body: "Decision by the end of January, signature by the CEO."}
+
+  - company: {name: Sable Foods, industry: Food, size: 201-1000}
+    contact: {first_name: Rahim, last_name: Benali, role: Sales Director}
+    deals:
+      - {id: sable-deal, title: Field sales CRM, amount: 27000, stage: lost}
+    activities:
+      - {id: sable-champion-left, kind: note, subject: "Champion left", body: "Rahim left the company; his replacement froze every new tool purchase."}
+      - {id: sable-lost, kind: note, subject: "Deal lost", body: "Project cancelled after the reorganisation."}
+
+  - company: {name: Cobalt Health, industry: Healthcare, size: 1000+}
+    contact: {first_name: Maya, last_name: Chen, role: VP Sales}
+    deals:
+      - {id: cobalt-deal, title: Medical reps rollout, amount: 55000, stage: won}
+    activities:
+      - {id: cobalt-pilot, kind: meeting, subject: "Pilot review", body: "Pilot with 12 reps raised the follow-up rate by 30 percent."}
+      - {id: cobalt-legal, kind: email, subject: "Legal review", body: "Their legal team asked for a HIPAA addendum; we signed it in a week."}
+      - {id: cobalt-won, kind: note, subject: "Contract signed", body: "Three-year contract, expansion to 200 reps next year."}
+      - {id: cobalt-training, kind: call, subject: "Training request", body: "They want onboarding sessions for each regional team."}
+
+questions:
+  - {question: "Which prospects are waiting on a security questionnaire?", expected: [kibo-security, helix-lost]}
+  - {question: "Why did we lose Helix Freight?", expected: [helix-lost]}
+  - {question: "What did the CISO ask for?", expected: [helix-review]}
+  - {question: "Who needs a SOC 2 report?", expected: [helix-review, helix-lost]}
+  - {question: "How did we win Polar Grid?", expected: [polar-won]}
+  - {question: "How long does their legal review take?", expected: [polar-procurement, cobalt-legal]}
+  - {question: "Pourquoi avons-nous perdu Atelier Nova ?", expected: [nova-lost, nova-price]}
+  - {question: "Quelle objection sur le prix avons-nous eue ?", expected: [nova-price]}
+  - {question: "When will Nordlicht approve the budget?", expected: [nordlicht-budget]}
+  - {question: "What price range did we propose to Nordlicht?", expected: [nordlicht-proposal]}
+  - {question: "Which customer paid upfront for a discount?", expected: [bright-signed]}
+  - {question: "Who referred other studios to us?", expected: [bright-referral]}
+  - {question: "Did Vega ask about Shopify?", expected: [vega-demo]}
+  - {question: "Which deals compete with HubSpot?", expected: [orbit-competitor]}
+  - {question: "Who needs EU data hosting?", expected: [orbit-gdpr]}
+  - {question: "When will Orbit Pay decide?", expected: [orbit-timeline]}
+  - {question: "Which deals did we lose because the champion left?", expected: [sable-champion-left]}
+  - {question: "What results did the Cobalt pilot show?", expected: [cobalt-pilot]}
+  - {question: "Who asked for a HIPAA addendum?", expected: [cobalt-legal]}
+  - {question: "Does Kibo want an API for their TMS?", expected: [kibo-demo]}
+  # Other words than the records use: what words alone are expected to miss.
+  - {question: "Which prospect went quiet after we showed them the product?", paraphrase: true, expected: [vega-silence]}
+  - {question: "Who is the internal advocate at Kibo and what is blocking them?", paraphrase: true, expected: [kibo-champion]}
+  - {question: "Which deals died because of a company restructuring?", paraphrase: true, expected: [sable-lost, sable-champion-left]}
+  - {question: "Which customers want to grow their seat count?", paraphrase: true, expected: [cobalt-won]}
