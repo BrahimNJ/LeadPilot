@@ -8,7 +8,7 @@ the app and can be copied as is.
 - **Public demo:** <https://leadpilot-demo-865877702597.europe-west1.run.app> opens the
   interactive docs, with sample data. Click an endpoint, then **Try it out**. The demo resets
   itself after a few idle minutes and allows 120 requests per minute.
-- **On your machine:** follow [Getting started](../README.md#getting-started), then open
+- **On your machine:** follow [Getting started](../README.en.md#getting-started), then open
   <http://localhost:8000/docs>. To start with the sample data, set `SEED_DEMO=true` in `.env`.
 
 The `curl` examples below use a local server. For the demo, replace `localhost:8000` with its
