@@ -8,6 +8,7 @@ file to run them on your machine.
 | [`leadpilot-events.json`](workflows/leadpilot-events.json) | LeadPilot webhook | Checks the signature, then posts hot leads to Slack and adds a kick-off task when a deal is won |
 | [`form-to-lead.json`](workflows/form-to-lead.json) | n8n form | Creates the lead with `POST /intake/leads`, then scores it |
 | [`overdue-digest.json`](workflows/overdue-digest.json) | Weekdays at 8:00 | Emails the list of overdue tasks, if there are any |
+| [`weekly-pipeline-brief.json`](workflows/weekly-pipeline-brief.json) | Mondays at 8:00 | Asks the CRM agent (`POST /ask`) which deals need attention, learning from similar past deals, and posts the cited answer to Slack |
 
 ```mermaid
 sequenceDiagram
@@ -118,3 +119,6 @@ def verify(secret: str, header: str, raw_body: bytes) -> bool:
   *Crypto* node instead.
 - `WEBHOOK_ALLOW_PRIVATE_URLS=true` is what lets LeadPilot call `http://n8n:5678`. A LeadPilot
   on the internet should keep it off and call n8n over https on a public address.
+- The weekly brief needs a **full** API key: `/ask` is a `POST`, which a read-only key can't
+  make. It needs `ANTHROPIC_API_KEY` on LeadPilot for a written answer; without it, the brief
+  lists the most relevant records instead. Each run makes up to 8 model calls.
