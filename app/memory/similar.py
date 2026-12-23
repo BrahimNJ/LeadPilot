@@ -24,7 +24,7 @@ from app.models import Deal, MemoryDocument
 CLOSED = (Stage.WON, Stage.LOST)
 EVIDENCE = 2  # passages shown per similar deal, the ones closest to this deal
 SHARED_TERMS = 6
-# Words every deal passage contains (see documents.deal_passage): they explain nothing.
+# Words every passage title contains (see app.memory.documents): they explain nothing.
 TEMPLATE_WORDS = frozenset(
     [
         "deal",
@@ -41,6 +41,10 @@ TEMPLATE_WORDS = frozenset(
         "company",
         "size",
         "employee",
+        "note",
+        "call",
+        "email",
+        "meeting",
     ]
 )
 
