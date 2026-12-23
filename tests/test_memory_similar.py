@@ -83,3 +83,27 @@ def test_no_history_gives_no_similar_deals(session):
     alone = customer(session, "Solo", "Retail", ("Intro", "First call."), stage="lead")
 
     assert similar_deals(session, alone.id) == []
+
+
+class TopicEmbedder:
+    """One axis per topic, so deals about the same thing point the same way."""
+
+    model = "topic-1"
+    TOPICS = ("security", "price", "competitor")
+
+    def embed(self, texts, kind):
+        return [[float(topic in t.lower()) for topic in self.TOPICS] for t in texts]
+
+
+def test_embeddings_add_a_ranking_by_meaning(session, history):
+    today = customer(
+        session,
+        "Helio",
+        "Fintech",
+        ("Security first", "Security is their main worry."),
+        stage="proposal",
+    )
+
+    (first, *_) = similar_deals(session, today.id, embedder=TopicEmbedder())
+
+    assert first.deal_id == history["security"].id

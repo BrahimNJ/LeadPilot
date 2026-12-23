@@ -88,3 +88,19 @@ def test_new_records_are_searchable_at_once(session, crm):
     session.flush()
 
     assert "Procurement portal" in search(session, "procurement").hits[0].title
+
+
+class FailingQueryEmbedder(MeaningEmbedder):
+    def embed(self, texts, kind):
+        if kind == "query":
+            from app.memory.embeddings import EmbeddingError
+
+            raise EmbeddingError("down")
+        return super().embed(texts, kind)
+
+
+def test_an_embedding_outage_at_query_time_falls_back_to_words(session, crm):
+    results = search(session, "security questionnaire", embedder=FailingQueryEmbedder())
+
+    assert results.method == "words"
+    assert "Security questionnaire" in results.hits[0].title
