@@ -6,6 +6,26 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- **CRM memory**: every note, email, call, meeting and deal is searchable with
+  `GET /memory/search`, in French or English. Hybrid search: BM25 always, and embeddings
+  merged by reciprocal rank fusion when `VOYAGE_API_KEY` is set
+- **CRM agent**: `POST /ask` answers a question in plain language. A Claude agent searches
+  the CRM with four read-only tools and answers with citations of the records it rests on.
+  Without `ANTHROPIC_API_KEY` it returns the best matching records instead
+- `GET /deals/{id}/similar`: won and lost deals of other customers that look like this one,
+  with the words they share and the passages that make them alike
+- `POST /memory/reindex` and `python -m app.cli memory reindex|search`
+- n8n workflow `weekly-pipeline-brief.json`: every Monday, the agent's brief on the deals
+  that need attention, posted to Slack
+- Retrieval eval, `python -m evals.memory`, run in CI: 88% of questions find their answer in
+  the top 5, 100% of those in the records' words
+- Demo data: three closed deals with a history, for the memory to learn from
+- Migration 0006 creates the `memory_documents` index
+
 ## [0.6.2] - 2026-12-22
 
 ### Added
@@ -151,6 +171,7 @@ First release: companies, contacts, a forward-only deals pipeline, an activity t
 and a Claude copilot for lead scoring, relationship summaries and follow-up drafts, with
 an offline fallback. Container image and Cloud Run deployment guide.
 
+[0.7.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.5.0...v0.6.0
