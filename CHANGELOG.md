@@ -6,6 +6,10 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The README is in French by default, with the English version in `README.en.md`
+
 ## [0.7.0] - 2026-12-23
 
 ### Added
