@@ -205,19 +205,127 @@ LeadPilot sends nothing and stores nothing, you stay in control.
 rules answers and `model` is `offline-rules`. Those rules don't use the `goal`. With a key,
 Claude answers from the same data.
 
+## The CRM memory
+
+The memory reads every note, email, call, meeting and deal, and answers questions about them.
+It is built in [ADR 0006](adr/0006-crm-memory.md).
+
+**Search, in your own words.**
+
+```bash
+curl "localhost:8000/memory/search?q=security+questionnaire&limit=2"
+```
+
+```json
+{
+  "method": "words",
+  "passages": [
+    {
+      "source": "activity:2",
+      "contact_id": 1,
+      "title": "Email with Sarah Klein (Kibo Logistics) on 2026-12-14: Security questionnaire sent",
+      "text": "Security questionnaire sent\nWaiting for their answers.",
+      "score": 0.016393
+    },
+    {
+      "source": "activity:8",
+      "contact_id": 5,
+      "title": "Note with Marco Rossi (Helix Freight) on 2026-11-03: Deal lost",
+      "text": "Deal lost\nSecurity questionnaire unanswered for three weeks; they chose a vendor with SOC 2.",
+      "score": 0.016129
+    }
+  ]
+}
+```
+
+Accents and case don't matter, and French and English both work. `contact_id` keeps the
+search to one contact, `kind=activity` or `kind=deal` to one kind of record. `method` is
+`words` without `VOYAGE_API_KEY`, and `hybrid` with it, when meaning counts too: "they went
+quiet" then also finds "no answer since the demo".
+
+**What happened to deals like this one?**
+
+```bash
+curl localhost:8000/deals/1/similar?limit=2
+```
+
+```json
+{
+  "deal_id": 1,
+  "won": 1,
+  "lost": 1,
+  "similar": [
+    {
+      "deal_id": 6,
+      "title": "Fleet tracking rollout",
+      "stage": "lost",
+      "amount": 18000,
+      "shared_terms": ["cto", "logistic", "questionnaire", "security"],
+      "evidence": [
+        {
+          "source": "activity:8",
+          "title": "Note with Marco Rossi (Helix Freight) on 2026-11-03: Deal lost",
+          "text": "Deal lost\nSecurity questionnaire unanswered for three weeks; they chose a vendor with SOC 2."
+        }
+      ]
+    }
+  ]
+}
+```
+
+Kibo's open deal waits on a security questionnaire: the closest past deal was lost because
+one went unanswered. Only won and lost deals of other customers are compared, closest first.
+`shared_terms` are the words both histories use, rarest first (in their search form, without
+plural), and `evidence` the passages closest to this deal.
+
+**Ask a question.**
+
+```bash
+curl -X POST localhost:8000/ask -H "content-type: application/json" \
+  -d '{"question": "Why did we lose Helix Freight?"}'
+```
+
+With `ANTHROPIC_API_KEY` set, a Claude agent searches the CRM with its tools, as often as it
+needs, and writes a short answer. Each `[n]` in the answer points at a citation, the exact
+text of the record it rests on. The response has this shape:
+
+```json
+{
+  "mode": "agent",
+  "answer": "Helix Freight's CISO asked for our SOC 2 report.[1] The security questionnaire then went unanswered for three weeks, and they chose a vendor that had SOC 2.[2]",
+  "citations": [
+    {"number": 1, "source": "activity:7", "title": "Meeting with Marco Rossi (Helix Freight) on 2026-10-14: Security review", "cited_text": "Their CISO asked for our SOC 2 report and a pentest."},
+    {"number": 2, "source": "activity:8", "title": "Note with Marco Rossi (Helix Freight) on 2026-11-03: Deal lost", "cited_text": "Security questionnaire unanswered for three weeks; they chose a vendor with SOC 2."}
+  ],
+  "tool_calls": [{"name": "search_crm", "input": {"query": "Helix Freight lost"}, "is_error": false}],
+  "model": "claude-opus-5-5"
+}
+```
+
+- `contact_id` or `deal_id` tells the agent what the question is about.
+- `tool_calls` shows what it looked up. Its tools only read: it never changes a record.
+- When the CRM does not hold the answer, it says so instead of guessing.
+- Without a key, as on the public demo, `mode` is `offline`: no answer is written, and
+  `passages` holds the records that best match the question.
+- `/ask` is a `POST`, so a read-only API key can't use it; `GET /memory/search` works with one.
+
+The index follows the CRM by itself before every search. `POST /memory/reindex`, or
+`python -m app.cli memory reindex`, brings it up to date ahead of time, which is when
+passages are embedded with `VOYAGE_API_KEY`.
+
 ## The sales overview
 
 `GET /stats` gives the headline numbers:
 
 ```json
 {
-  "companies": 3,
-  "contacts": 5,
+  "companies": 6,
+  "contacts": 8,
   "open_deals": 3,
   "open_pipeline_amount": 65000,
-  "won_deals": 1,
-  "lost_deals": 1,
-  "win_rate": 0.5
+  "won_deals": 2,
+  "lost_deals": 3,
+  "win_rate": 0.4
 }
 ```
 
