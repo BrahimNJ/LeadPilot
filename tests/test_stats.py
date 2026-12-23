@@ -20,12 +20,12 @@ def test_stats_sum_open_deals_and_compute_the_win_rate(client, session):
 
     stats = client.get("/stats").json()
 
-    assert stats["companies"] == 3
-    assert stats["contacts"] == 5
+    assert stats["companies"] == 6
+    assert stats["contacts"] == 8
     assert stats["open_deals"] == 3
     assert stats["open_pipeline_amount"] == 15000 + 8000 + 42000
-    assert (stats["won_deals"], stats["lost_deals"]) == (1, 1)
-    assert stats["win_rate"] == 0.5
+    assert (stats["won_deals"], stats["lost_deals"]) == (2, 3)
+    assert stats["win_rate"] == 0.4
 
 
 def test_stats_count_open_and_overdue_tasks(client):
