@@ -16,6 +16,10 @@ flowchart LR
     routers --> port{{Copilot protocol}}
     port --> offline[Offline rules]
     port --> claude[Claude API]
+    routers --> memory[CRM memory]
+    memory --> agent[Agent loop]
+    agent --> claude
+    memory --> voyage[Voyage embeddings]
     routers --> outbox[(Webhook outbox)]
     dispatcher[Dispatcher] --> outbox
     dispatcher --> receivers[n8n and other receivers]
@@ -25,6 +29,7 @@ flowchart LR
 | --- | --- | --- |
 | `app/domain/` | Business rules | Nothing: plain Python |
 | `app/ai/` | The copilot and what the model reads | Domain, models |
+| `app/memory/` | Search, similar deals and the agent that answers questions | AI, models |
 | `app/webhooks/` | Events: queued, signed, delivered | Domain, models |
 | `app/routers/` | HTTP endpoints | Everything above |
 | `app/migrations/` | Alembic migrations of the schema | Models |
@@ -207,10 +212,46 @@ Without an API key, the score is plain arithmetic, starting from 10:
 The result is kept between 0 and 100. Sarah in the demo data: 10 + 60 (negotiation) + 20
 (contacted 2 days ago) = 90, hot.
 
+## The CRM memory
+
+The memory answers questions from the whole CRM. The decisions behind it are in
+[ADR 0006](adr/0006-crm-memory.md).
+
+```mermaid
+sequenceDiagram
+    participant U as Salesperson
+    participant A as POST /ask
+    participant M as Claude
+    participant T as Tools
+    participant S as Hybrid search
+    U->>A: "Why did we lose Helix Freight?"
+    A->>M: question + tool definitions
+    M->>T: search_crm("Helix Freight lost")
+    T->>S: sync the index, then BM25 (+ embeddings) fused by RRF
+    S-->>T: best passages
+    T-->>M: search_result blocks
+    M-->>A: answer with citations
+    A->>A: drop citations of passages it was never shown
+    A-->>U: answer, [n] markers, cited records, tool calls
+```
+
+- **Passages.** Each activity and each deal becomes a passage that says who, when and what
+  (`app/memory/documents.py`). They are kept in `memory_documents`, with a digest, so only a
+  changed passage is embedded again. The index catches up with the CRM before each search.
+- **Two rankings, one list.** BM25 ranks by words, with accents folded and French and English
+  stopwords dropped. Embeddings, with `VOYAGE_API_KEY`, rank by meaning. Reciprocal rank
+  fusion merges them: a passage scores 1/(60 + rank) in each list.
+- **Similar deals.** A deal's profile is its passage and its contact's activities. Closed
+  deals of other customers are ranked the same way, by words and by mean embedding.
+- **The agent.** A loop on the Messages API, at most 8 model calls. Its four tools only read,
+  check their input with Pydantic, and return passages as `search_result` blocks, which
+  Claude cites natively. CRM text reaches the model inside those blocks, as data.
+
 ## How it is tested
 
 The tests need no network and no key. Each one gets its own in-memory database, built with the
 app's engine settings. CI runs the same suite a second time on PostgreSQL 17, the production
 database. The Claude path runs the real SDK against a fake HTTP transport, which
 checks both the request sent and how the answer is read. CI also audits dependencies, then
-builds the container and calls `/health` on it.
+builds the container and calls `/health` on it. The memory's search quality is measured on
+a fixed dataset by `evals/memory.py` in the same run, and CI fails if it drops.
