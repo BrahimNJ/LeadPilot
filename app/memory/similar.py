@@ -24,6 +24,25 @@ from app.models import Deal, MemoryDocument
 CLOSED = (Stage.WON, Stage.LOST)
 EVIDENCE = 2  # passages shown per similar deal, the ones closest to this deal
 SHARED_TERMS = 6
+# Words every deal passage contains (see documents.deal_passage): they explain nothing.
+TEMPLATE_WORDS = frozenset(
+    [
+        "deal",
+        "amount",
+        "eur",
+        "stage",
+        "opened",
+        "expected",
+        "close",
+        "closed",
+        "contact",
+        "role",
+        "industry",
+        "company",
+        "size",
+        "employee",
+    ]
+)
 
 
 @dataclass(frozen=True)
@@ -113,7 +132,11 @@ def _rarity(corpus: list[list[str]]) -> dict[str, float]:
 
 def _shared(query: list[str], candidate: list[str], rarity: dict[str, float]) -> list[str]:
     # Words both deals use, rarest first: "soc" says more about two deals than "call".
-    common = {t for t in set(query) & set(candidate) if t.isalpha() and len(t) > 2}
+    common = {
+        t
+        for t in set(query) & set(candidate)
+        if t.isalpha() and len(t) > 2 and t not in TEMPLATE_WORDS
+    }
     return sorted(common, key=lambda t: (-rarity.get(t, 0.0), t))[:SHARED_TERMS]
 
 
