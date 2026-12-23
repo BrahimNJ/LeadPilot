@@ -14,6 +14,10 @@ Only the latest release is supported.
 - Sends security headers on every response, and returns a generic 500 with a request ID
 - Limits request body size, and optionally requests per client (`RATE_LIMIT_PER_MINUTE`)
 - Treats CRM content as data in copilot prompts (see [ADR 0001](docs/adr/0001-copilot-boundary.md))
+- CRM memory agent: its tools only read, check their input, and never return contact emails
+  or phone numbers. CRM text reaches the model as `search_result` blocks, as data, and a
+  citation of a record the tools did not return is dropped
+  (see [ADR 0006](docs/adr/0006-crm-memory.md))
 - Runs in the container as a non-root user
 - Webhooks: refuses URLs to this machine or a private network, at creation and after DNS
   resolution before each send (`WEBHOOK_ALLOW_PRIVATE_URLS` lifts this for local use), follows
@@ -35,5 +39,10 @@ Only the latest release is supported.
   their own authentication.
 - The intake honeypot stops simple bots only. A public form also needs the rate limit, or a
   captcha in front of it.
+- `POST /ask` makes up to 8 model calls per question. Anyone who can reach an instance with
+  `ANTHROPIC_API_KEY` set can spend on it: keep API keys on, and the rate limit, on any such
+  instance. The public demo runs without the key.
+- A prompt injection hidden in a note can't make the agent change anything, as no tool
+  writes, but it could still mislead the written answer; the citations let a reader check it.
 - The rate limiter counts per process, so with several instances the limit is per instance.
 - The public demo holds sample data only. Anyone can edit it, and it resets regularly.
