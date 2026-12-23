@@ -75,3 +75,12 @@ def test_cosine():
     assert cosine([1, 0], [0, 3]) == pytest.approx(0.0)
     assert cosine([1, 0], [-1, 0]) == pytest.approx(-1.0)
     assert cosine([0, 0], [1, 1]) == 0.0
+
+
+def test_an_embedder_only_with_a_key():
+    from app.config import Settings
+    from app.memory.embeddings import from_settings
+
+    assert from_settings(Settings(voyage_api_key=None)) is None
+    found = from_settings(Settings(voyage_api_key="k", embedding_model="voyage-3.5-lite"))
+    assert isinstance(found, VoyageEmbedder) and found.model == "voyage-3.5-lite"

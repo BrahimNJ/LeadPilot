@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.ai.copilot import CopilotError
 from app.config import get_settings
-from app.memory.embeddings import Embedder
+from app.memory.embeddings import Embedder, from_settings
 from app.memory.index import SyncReport, sync
 from app.memory.search import Hit, search
 from app.memory.similar import similar_deals
@@ -24,12 +24,7 @@ router = APIRouter(tags=["memory"])
 
 @lru_cache
 def get_embedder() -> Embedder | None:
-    settings = get_settings()
-    if not settings.voyage_api_key:
-        return None
-    from app.memory.embeddings import VoyageEmbedder
-
-    return VoyageEmbedder(settings.voyage_api_key, settings.embedding_model)
+    return from_settings(get_settings())
 
 
 @lru_cache

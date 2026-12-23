@@ -13,6 +13,8 @@ from typing import Literal, Protocol
 
 import httpx
 
+from app.config import Settings
+
 log = logging.getLogger(__name__)
 
 Kind = Literal["document", "query"]
@@ -73,3 +75,10 @@ def cosine(a: Sequence[float], b: Sequence[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b, strict=True))
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return dot / norm if norm else 0.0
+
+
+def from_settings(settings: Settings) -> Embedder | None:
+    """The embedder the settings ask for, or none without VOYAGE_API_KEY."""
+    if not settings.voyage_api_key:
+        return None
+    return VoyageEmbedder(settings.voyage_api_key, settings.embedding_model)
