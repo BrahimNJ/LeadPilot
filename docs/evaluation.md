@@ -145,3 +145,34 @@ a borderline case; the label was left as it is rather than changed to make the e
   case also hides the spread across runs.
 - **Prices are a constant.** `PRICE_PER_MTOK` in `evals/metrics.py` holds the list price of
   `claude-opus-5-5`; update it if you change the model.
+
+## The CRM memory's search
+
+`evals/memory.py` measures the other half of the AI: does a salesperson's question find the
+records that answer it? It needs no model and no network, so it runs in seconds, and CI runs
+it with the tests (`tests/test_evals_memory.py` fails if quality drops).
+
+The dataset, `evals/datasets/memory_retrieval.yaml`, is a small CRM of 10 customers, their
+deals and 32 activities, some written in French. Each of its 24 questions lists the records
+that answer it. 4 questions are worded unlike those records on purpose ("went quiet" for
+"no answer since the demo"), to measure what words alone miss.
+
+```bash
+python -m evals.memory --out evals/results/memory.md   # words (BM25)
+python -m evals.memory --hybrid                         # with embeddings, needs VOYAGE_API_KEY
+```
+
+Results on 2026-12-23, words only ([full report](../evals/results/2026-12-23-memory-retrieval.md)):
+
+| Metric | Value |
+| --- | --- |
+| Hit rate @1 | 75% |
+| Hit rate @5 | 88% |
+| MRR | 0.81 |
+| Hit rate @5, questions in the records' words (20) | 100% |
+| Hit rate @5, questions in other words (4) | 25% |
+
+The misses are the paraphrases, as expected: that is the gap embeddings are there to close.
+The hybrid search has not been measured yet, as it needs a Voyage key. The agent's written
+answers are not evaluated here either: their citations are checked in the code, but their
+faithfulness would need a graded eval against the real model.
