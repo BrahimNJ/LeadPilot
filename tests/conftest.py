@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.db import Base, build_engine, get_session
 from app.main import create_app
 from app.routers.copilot import get_copilot
+from app.routers.memory import get_agent, get_embedder
 
 
 @pytest.fixture
@@ -44,6 +45,8 @@ def client_with(session: Session, monkeypatch: pytest.MonkeyPatch) -> Callable[.
         finally:
             get_settings.cache_clear()
         app.dependency_overrides[get_session] = lambda: session
+        app.dependency_overrides[get_agent] = lambda: None
+        app.dependency_overrides[get_embedder] = lambda: None
         # A 500 must come back as a response here, as it does for a real client.
         return TestClient(app, raise_server_exceptions=False)
 
@@ -56,5 +59,7 @@ def client(session: Session) -> Iterator[TestClient]:
     app.dependency_overrides[get_session] = lambda: session
     # Tests never call a real model, whatever is in the local .env.
     app.dependency_overrides[get_copilot] = OfflineCopilot
+    app.dependency_overrides[get_agent] = lambda: None
+    app.dependency_overrides[get_embedder] = lambda: None
     with TestClient(app) as c:
         yield c
