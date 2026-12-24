@@ -20,6 +20,10 @@ dependencies = [
   "mcp>=2.4,<3",
 ]
 
+[project.scripts]
+# The MCP server over stdio, for Claude Desktop, Claude Code, Cursor...
+leadpilot-mcp = "app.mcp_server.__main__:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "pre-commit>=4", "pytest-cov>=6", "pyyaml>=6", "types-pyyaml>=6"]
 
