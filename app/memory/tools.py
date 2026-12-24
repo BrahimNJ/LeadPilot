@@ -168,35 +168,13 @@ class Toolbox:
         return ToolResult([self._cite(hit) for hit in hits])
 
     def _contact(self, args: ContactInput) -> ToolResult:
-        contact = self.session.get(Contact, args.contact_id)
-        if contact is None:
+        summary = contact_summary(self.session, args.contact_id)
+        if summary is None:
             return ToolResult(f"No contact with id {args.contact_id}.", is_error=True)
-        deals = self.session.scalars(select(Deal).where(Deal.contact_id == contact.id))
-        tasks = self.session.scalars(
-            select(Task).where(Task.contact_id == contact.id, Task.done_at.is_(None))
-        )
-        company = contact.company
-        return _json(
-            {
-                "id": contact.id,
-                "name": f"{contact.first_name} {contact.last_name}",
-                "role": contact.role,
-                "company": company and {"name": company.name, "industry": company.industry},
-                "lead_score": contact.score,
-                "temperature": (contact.score_details or {}).get("temperature"),
-                "last_contacted": contact.last_contacted_at,
-                "deals": [_deal(d) for d in deals],
-                "open_tasks": [{"title": t.title, "due": t.due_date} for t in tasks],
-            }
-        )
+        return _json(summary)
 
     def _deals(self, args: DealsInput) -> ToolResult:
-        stmt = select(Deal).order_by(Deal.created_at.desc(), Deal.id.desc()).limit(MAX_DEALS)
-        if args.stage is not None:
-            stmt = stmt.where(Deal.stage == args.stage)
-        if args.contact_id is not None:
-            stmt = stmt.where(Deal.contact_id == args.contact_id)
-        return _json([_deal(d) for d in self.session.scalars(stmt)])
+        return _json(list_deals(self.session, args.stage, args.contact_id))
 
     def _similar(self, args: SimilarInput) -> ToolResult:
         try:
@@ -220,7 +198,42 @@ class Toolbox:
         return ToolResult(blocks)
 
 
-def _deal(deal: Deal) -> dict[str, Any]:
+def contact_summary(session: Session, contact_id: int) -> dict[str, Any] | None:
+    """Where a contact stands today. No email address or phone number: they never leave."""
+    contact = session.get(Contact, contact_id)
+    if contact is None:
+        return None
+    deals = session.scalars(select(Deal).where(Deal.contact_id == contact.id))
+    tasks = session.scalars(
+        select(Task).where(Task.contact_id == contact.id, Task.done_at.is_(None))
+    )
+    company = contact.company
+    return {
+        "id": contact.id,
+        "name": f"{contact.first_name} {contact.last_name}",
+        "role": contact.role,
+        "company": company and {"name": company.name, "industry": company.industry},
+        "lead_score": contact.score,
+        "temperature": (contact.score_details or {}).get("temperature"),
+        "last_contacted": contact.last_contacted_at,
+        "deals": [deal_summary(d) for d in deals],
+        "open_tasks": [{"title": t.title, "due": t.due_date} for t in tasks],
+    }
+
+
+def list_deals(
+    session: Session, stage: Stage | None = None, contact_id: int | None = None
+) -> list[dict[str, Any]]:
+    """Deals, newest first, at most MAX_DEALS."""
+    stmt = select(Deal).order_by(Deal.created_at.desc(), Deal.id.desc()).limit(MAX_DEALS)
+    if stage is not None:
+        stmt = stmt.where(Deal.stage == stage)
+    if contact_id is not None:
+        stmt = stmt.where(Deal.contact_id == contact_id)
+    return [deal_summary(d) for d in session.scalars(stmt)]
+
+
+def deal_summary(deal: Deal) -> dict[str, Any]:
     return {
         "id": deal.id,
         "title": deal.title,
