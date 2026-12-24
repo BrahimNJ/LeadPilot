@@ -9,6 +9,7 @@
 | Measure the quality of the AI | [Evaluation](evaluation.md) |
 | Deploy it | [Deployment on Cloud Run](deploy-gcp.md) |
 | Connect n8n | [LeadPilot with n8n](../integrations/n8n/README.md) |
+| Use the CRM from Claude Desktop, Claude Code or Cursor | [LeadPilot as an MCP server](mcp.md) |
 | Report a security problem | [Security policy](../SECURITY.md) |
 | Contribute | [Contributing guide](../CONTRIBUTING.md) |
 
@@ -20,3 +21,4 @@
 4. [Webhooks through an outbox table](adr/0004-webhooks-through-an-outbox.md)
 5. [API keys, stored as a hash](adr/0005-api-keys.md)
 6. [A CRM memory: hybrid search, a read-only agent, cited answers](adr/0006-crm-memory.md)
+7. [LeadPilot as an MCP server](adr/0007-mcp-server.md)
