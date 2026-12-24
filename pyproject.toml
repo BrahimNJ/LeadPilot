@@ -16,6 +16,8 @@ dependencies = [
   "anthropic>=2.4",
   "alembic>=1.14",
   "httpx>=0.27",
+  # The Model Context Protocol SDK: LeadPilot as an MCP server (app/mcp_server).
+  "mcp>=2.4,<3",
 ]
 
 [project.optional-dependencies]
