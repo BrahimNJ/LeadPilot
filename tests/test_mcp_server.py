@@ -140,3 +140,22 @@ async def test_pipeline_summary(server, crm):
     assert (data["open_deals"], data["open_pipeline_amount"]) == (1, 8000)
     assert (data["won_deals"], data["lost_deals"], data["win_rate"]) == (0, 1, 0.0)
     assert data["open_tasks"] == 1
+
+
+async def test_every_tool_says_it_only_reads(server):
+    async with Client(server) as client:
+        tools = (await client.list_tools()).tools
+
+    assert {t.name for t in tools} == {
+        "search_crm",
+        "get_contact",
+        "list_deals",
+        "similar_deals",
+        "pipeline_summary",
+    }
+    for tool in tools:
+        hints = tool.annotations
+        assert hints.read_only_hint is True, tool.name
+        assert hints.destructive_hint is False, tool.name
+        assert tool.description, tool.name
+        assert tool.output_schema, tool.name  # structured results, not free text
