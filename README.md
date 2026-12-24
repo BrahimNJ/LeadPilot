@@ -247,7 +247,7 @@ docs/            # guide utilisateur, fonctionnement, configuration, déploiemen
 make check       # ruff, mypy (strict) et pytest avec couverture
 ```
 
-394 tests et 96 % de couverture. La CI les lance sur chaque pull request, une seconde fois sur
+394 tests et 97 % de couverture. La CI les lance sur chaque pull request, une seconde fois sur
 PostgreSQL, audite les dépendances, construit l'image Docker et vérifie qu'elle démarre. Les
 appels à Claude passent par le vrai SDK, branché sur un faux transport HTTP : les requêtes
 envoyées sont donc testées aussi.
