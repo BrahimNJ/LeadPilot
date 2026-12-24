@@ -11,8 +11,8 @@ history of a team, and puts an LLM to work on them. It scores leads, answers que
 the whole CRM with cited sources (RAG), learns from past won and lost deals, and pushes what
 happens to Slack and email through signed webhooks and n8n.
 
-**Keywords:** CRM · LLM (Claude API) · RAG · AI agent with tool use · hybrid search (BM25 +
-embeddings) · webhooks · n8n automation · LLM evaluation · FastAPI · PostgreSQL · Docker ·
+**Keywords:** CRM · LLM (Claude API) · RAG · AI agent with tool use · MCP server · hybrid
+search (BM25 + embeddings) · webhooks · n8n automation · LLM evaluation · FastAPI · PostgreSQL · Docker ·
 CI/CD · Google Cloud Run
 
 **Live demo:** <https://leadpilot-demo-865877702597.europe-west1.run.app> opens the
@@ -65,6 +65,7 @@ flowchart LR
 | **RAG memory and AI agent**: ask the CRM a question in plain language, get a short answer whose every claim cites a note, email or deal | Retrieval-augmented generation, an agent loop with read-only tools, native citations |
 | **Hybrid search**: BM25 over every passage, plus embeddings fused by reciprocal rank fusion when a Voyage key is set | Information retrieval without a search engine to run, French and English |
 | **Similar deals**: for an open deal, the won and lost deals that looked like it, and why | Turning CRM history into lessons for the team |
+| **MCP server**: the CRM usable from Claude Desktop, Claude Code or Cursor, with 5 read-only tools, 2 resources and 2 prompts, locally (stdio) or remotely (`/mcp`, behind an API key) | Model Context Protocol, typed tools with output schemas, securing a tool server for agents |
 | **Webhooks and n8n**: signed events (`contact.became_hot`, `deal.won`...), a lead intake endpoint, 4 ready-to-import n8n workflows | Event-driven integration: outbox pattern, HMAC signatures, retries, SSRF protection |
 | **Evaluation**: a labelled dataset for the lead scores, a retrieval benchmark for the search, both with reports | Measuring an AI feature instead of trusting a few good-looking answers |
 | **Production basics**: API keys (full or read-only), Alembic migrations, rate limiting, Docker, CI on PostgreSQL, deployed on Cloud Run | Shipping and running a real service |
@@ -93,6 +94,23 @@ curl -X POST localhost:8000/ask -H "content-type: application/json" \
 Without an AI key, `/ask` returns the most relevant records instead of a written answer, so
 the app and its tests run anywhere. `GET /deals/{id}/similar` and `GET /memory/search` need
 no key at all. Every design decision is in [ADR 0006](docs/adr/0006-crm-memory.md).
+
+## Use the CRM from Claude, Claude Code or Cursor (MCP)
+
+LeadPilot is also an **MCP server** (Model Context Protocol). An AI assistant connects to it
+and queries the CRM itself: *"Which deals are in negotiation? Prepare my meeting with Sarah
+Klein."* It calls `search_crm`, `get_contact`, `list_deals`, `similar_deals` and
+`pipeline_summary`, the same views as the agent, all read-only and without emails or phone
+numbers.
+
+```bash
+claude mcp add leadpilot -- /path/to/leadpilot/.venv/bin/leadpilot-mcp         # local
+claude mcp add --transport http leadpilot https://<host>/mcp \
+  --header "Authorization: Bearer lp_..."                                       # remote
+```
+
+Claude Desktop and Cursor setup in [the MCP guide](docs/mcp.md), design choices in
+[ADR 0007](docs/adr/0007-mcp-server.md).
 
 ## Automations with webhooks and n8n
 
@@ -153,7 +171,7 @@ hybrid search and the agent's written answers are not measured yet: both need pa
 - **Checked answers.** Scores come back against a JSON schema; agent answers come back with
   citations that are checked against what the agent was shown.
 - **Works without a key.** Offline rules score leads and search runs on words, so the demo,
-  a fresh clone and the 369 tests need no network.
+  a fresh clone and the 394 tests need no network.
 - **Failures are explicit.** A provider outage is a clear `503`, a refusal a `422`, never a
   crash.
 - **Swappable provider.** Routers depend on small interfaces, not on an SDK.
@@ -198,6 +216,7 @@ Google Cloud Run
 app/
 ├── ai/          # the LLM copilot: Claude, offline rules, what the model reads
 ├── memory/      # RAG: passages, BM25 + embeddings, similar deals, the agent and its tools
+├── mcp_server/  # MCP server: tools, resources and prompts, over stdio or /mcp
 ├── domain/      # business rules (pipeline stages, task due dates, event types)
 ├── webhooks/    # outbox, signature, SSRF checks, dispatcher
 ├── migrations/  # Alembic migrations
@@ -207,7 +226,7 @@ app/
 └── main.py      # application setup
 integrations/n8n/  # n8n workflows and a Compose file
 evals/           # AI evaluation: datasets, runners, metrics, reports
-tests/           # 369 tests, no network needed
+tests/           # 394 tests, no network needed
 docs/            # user guide, how it works, configuration, deployment, decisions
 ```
 
@@ -217,15 +236,15 @@ docs/            # user guide, how it works, configuration, deployment, decision
 make check       # ruff, mypy (strict) and pytest with coverage
 ```
 
-369 tests and 96% coverage. CI runs them on every pull request, a second time on PostgreSQL,
+394 tests and 96% coverage. CI runs them on every pull request, a second time on PostgreSQL,
 audits the dependencies, and builds the Docker image and checks that it starts. The Claude
 paths run the real SDK against a fake HTTP transport, so the requests sent are tested too.
 
 ## Security
 
 API keys (stored as hashes, full or read-only), rate limiting, request size limits, security
-headers, generic error messages, SSRF checks on webhooks, and an agent whose tools can't
-write. A deployment with real data must turn the keys on (`REQUIRE_API_KEY=true`). Details
+headers, generic error messages, SSRF checks on webhooks, and an agent and an MCP server whose
+tools can't write. A deployment with real data must turn the keys on (`REQUIRE_API_KEY=true`). Details
 and known limits in [SECURITY.md](SECURITY.md).
 
 ## Documentation
@@ -235,6 +254,7 @@ and known limits in [SECURITY.md](SECURITY.md).
 - [Evaluation](docs/evaluation.md): what the evals measure and how to read them
 - [Configuration](docs/configuration.md) and [deployment on Cloud Run](docs/deploy-gcp.md)
 - [LeadPilot with n8n](integrations/n8n/README.md): webhooks, workflows and their signature
+- [MCP server](docs/mcp.md): connect Claude Desktop, Claude Code or Cursor to the CRM
 
 ## What's next
 
