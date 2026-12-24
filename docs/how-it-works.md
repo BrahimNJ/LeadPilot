@@ -10,6 +10,8 @@ call to Claude.
 ```mermaid
 flowchart LR
     client[API client or browser] --> mw[Middleware]
+    assistant[Claude Desktop, Claude Code, Cursor] --> mcp[MCP server]
+    mcp --> memory
     mw --> routers[Routers]
     routers --> domain[Pipeline rules]
     routers --> db[(PostgreSQL or SQLite)]
@@ -30,6 +32,7 @@ flowchart LR
 | `app/domain/` | Business rules | Nothing: plain Python |
 | `app/ai/` | The copilot and what the model reads | Domain, models |
 | `app/memory/` | Search, similar deals and the agent that answers questions | AI, models |
+| `app/mcp_server/` | The CRM as MCP tools, resources and prompts, over stdio or `/mcp` | Memory, models |
 | `app/webhooks/` | Events: queued, signed, delivered | Domain, models |
 | `app/routers/` | HTTP endpoints | Everything above |
 | `app/migrations/` | Alembic migrations of the schema | Models |
@@ -246,6 +249,23 @@ sequenceDiagram
 - **The agent.** A loop on the Messages API, at most 8 model calls. Its four tools only read,
   check their input with Pydantic, and return passages as `search_result` blocks, which
   Claude cites natively. CRM text reaches the model inside those blocks, as data.
+
+## The MCP server
+
+The same read-only views the agent uses are also offered to any MCP client: Claude Desktop,
+Claude Code, Cursor or another agent. `build_server` in `app/mcp_server/server.py` declares five
+tools (`search_crm`, `get_contact`, `list_deals`, `similar_deals`, `pipeline_summary`), each
+with an output schema and the read-only hint, two resources (the pipeline, a contact's record)
+and two prompts. It runs two ways:
+
+- **stdio**: `leadpilot-mcp` (or `make mcp`), started by the client on the user's machine, on
+  the database `DATABASE_URL` names. Its logs go to stderr, as stdout carries the protocol.
+- **Streamable HTTP**: `/mcp` on the API itself, stateless and answering in JSON, behind the
+  API keys and a Host header check. Its session manager runs for the app's life, in the
+  lifespan next to the webhook dispatcher.
+
+How to connect each client is in [the MCP guide](mcp.md), and the choices in
+[ADR 0007](adr/0007-mcp-server.md).
 
 ## How it is tested
 
