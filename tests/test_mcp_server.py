@@ -1,10 +1,12 @@
 """The MCP server, through the SDK's own client, connected in memory."""
 
 import json
+import os
+import sys
 from contextlib import nullcontext
 
 import pytest
-from mcp import Client
+from mcp import Client, StdioServerParameters
 from mcp.shared.exceptions import MCPError
 
 from app import __version__
@@ -199,3 +201,18 @@ async def test_prompts_guide_the_assistant_through_the_tools(server):
     text = meeting.messages[0].content.text
     assert "contact 7" in text and "similar_deals" in text
     assert "pipeline_summary" in review.messages[0].content.text
+
+
+async def test_the_stdio_server_runs_as_a_process(tmp_path):
+    # What Claude Desktop does: start `python -m app.mcp_server` and talk over stdio.
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "app.mcp_server"],
+        env={**os.environ, "DATABASE_URL": f"sqlite:///{tmp_path / 'crm.db'}"},
+    )
+    async with Client(params) as client:
+        names = {t.name for t in (await client.list_tools()).tools}
+        summary = await client.call_tool("pipeline_summary", {})
+
+    assert "search_crm" in names
+    assert summary.structured_content["open_deals"] == 0
