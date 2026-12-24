@@ -1,16 +1,25 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from collections.abc import AsyncIterator, Callable
+from contextlib import (
+    AbstractContextManager,
+    AsyncExitStack,
+    asynccontextmanager,
+    nullcontext,
+    suppress,
+)
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from app import __version__, models  # noqa: F401  (registers the tables)
 from app.config import Settings, get_settings
-from app.db import SessionLocal, engine
+from app.db import SessionLocal, engine, get_session
 from app.demo import seed_demo
+from app.mcp_server.http import mount_mcp
+from app.memory.embeddings import from_settings
 from app.middleware import (
     REQUEST_ID_HEADER,
     SECURITY_HEADERS,
@@ -69,7 +78,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with SessionLocal() as session:
             if seed_demo(session):
                 logging.getLogger("leadpilot").info("demo data added")
-    async with _webhook_dispatcher(app.state.settings):
+    async with AsyncExitStack() as stack:
+        if (mcp := getattr(app.state, "mcp", None)) is not None:
+            await stack.enter_async_context(mcp.run())
+        await stack.enter_async_context(_webhook_dispatcher(app.state.settings))
         yield
 
 
@@ -146,7 +158,25 @@ def create_app() -> FastAPI:
         app.include_router(router, dependencies=guard)
     if settings.webhooks_enabled:
         app.include_router(webhooks.router, dependencies=guard)
+    if settings.mcp_http_enabled:
+        app.state.mcp = mount_mcp(app, settings, _session_factory(app), from_settings(settings))
     return app
+
+
+def _session_factory(app: FastAPI) -> Callable[[], AbstractContextManager[Session]]:
+    """Database sessions for /mcp, which sits outside FastAPI's dependency injection.
+
+    It honours an override of `get_session`, as the tests set, so /mcp and the API always
+    see the same database.
+    """
+
+    def open_session() -> AbstractContextManager[Session]:
+        override = app.dependency_overrides.get(get_session)
+        if override is not None and isinstance(found := override(), Session):
+            return nullcontext(found)
+        return SessionLocal()
+
+    return open_session
 
 
 app = create_app()
