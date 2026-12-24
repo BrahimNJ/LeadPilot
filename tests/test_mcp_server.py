@@ -107,3 +107,13 @@ async def test_an_unknown_contact_is_a_tool_error(server, crm):
 
     assert result.is_error
     assert "No contact with id 999" in result.content[0].text
+
+
+async def test_list_deals_filters_by_stage(server, crm):
+    result = await call(server, "list_deals", stage="lost")
+
+    assert [d["title"] for d in result.structured_content["result"]] == ["Orbit rollout"]
+
+
+async def test_list_deals_refuses_a_stage_that_does_not_exist(server, crm):
+    assert (await call(server, "list_deals", stage="maybe")).is_error
