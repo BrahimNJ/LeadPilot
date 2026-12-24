@@ -9,6 +9,17 @@ All notable changes to LeadPilot. The format follows
 ### Added
 
 - The README is in French by default, with the English version in `README.en.md`
+- An MCP server: `search_crm`, `get_contact`, `list_deals`, `similar_deals` and
+  `pipeline_summary` as read-only tools with output schemas, the pipeline and contact records
+  as resources, and two prompts. Over stdio (`leadpilot-mcp`, `make mcp`) or Streamable HTTP
+  on `/mcp`, behind the API keys ([ADR 0007](docs/adr/0007-mcp-server.md), [guide](docs/mcp.md))
+- `MCP_HTTP_ENABLED` and `MCP_ALLOWED_HOSTS` settings
+- `make mcp-inspect` opens the server in the MCP Inspector
+
+### Changed
+
+- `/stats` and the agent's contact and deal views are plain functions, shared with the MCP
+  server
 
 ## [0.7.0] - 2026-12-23
 
