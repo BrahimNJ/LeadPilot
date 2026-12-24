@@ -132,3 +132,11 @@ async def test_similar_deals_of_an_unknown_deal_is_a_tool_error(server, crm):
     result = await call(server, "similar_deals", deal_id=999)
 
     assert result.is_error and "No deal with id 999" in result.content[0].text
+
+
+async def test_pipeline_summary(server, crm):
+    data = (await call(server, "pipeline_summary")).structured_content
+
+    assert (data["open_deals"], data["open_pipeline_amount"]) == (1, 8000)
+    assert (data["won_deals"], data["lost_deals"], data["win_rate"]) == (0, 1, 0.0)
+    assert data["open_tasks"] == 1
