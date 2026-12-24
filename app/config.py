@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     webhook_dispatch_interval: float = 10.0
     # Days a delivered or failed webhook delivery is kept, for its history. 0 keeps them all.
     webhook_retention_days: int = 30
+    # Serve the MCP server over Streamable HTTP on /mcp, behind the API keys when they are on.
+    mcp_http_enabled: bool = True
+    # Host headers /mcp accepts, as a JSON list, e.g. ["leadpilot.example.com"]. Empty: only
+    # localhost, which protects a local server from DNS rebinding. A server must list its own.
+    mcp_allowed_hosts: list[str] = []
     # Apply the database migrations at startup.
     run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
