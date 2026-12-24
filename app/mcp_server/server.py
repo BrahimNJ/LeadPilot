@@ -17,6 +17,7 @@ from app.memory.embeddings import Embedder
 from app.memory.search import Hit, search
 from app.memory.similar import similar_deals
 from app.memory.tools import MAX_DEALS, contact_summary, list_deals
+from app.routers.stats import Stats, pipeline_stats
 
 # Each call opens its own session, closed when the call ends: `SessionLocal` in the app,
 # a fixture in tests.
@@ -193,5 +194,11 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
             )
             for d in found
         ]
+
+    @server.tool(title="Pipeline summary", annotations=READ_ONLY)
+    def pipeline_summary() -> Stats:
+        """Headline numbers: open deals and their total, won and lost deals, win rate, tasks."""
+        with open_session() as session:
+            return pipeline_stats(session)
 
     return server
