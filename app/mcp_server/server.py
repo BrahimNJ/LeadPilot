@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.domain.pipeline import Stage
 from app.memory.embeddings import Embedder
-from app.memory.search import search
+from app.memory.search import Hit, search
+from app.memory.similar import similar_deals
 from app.memory.tools import MAX_DEALS, contact_summary, list_deals
 
 # Each call opens its own session, closed when the call ends: `SessionLocal` in the app,
@@ -85,6 +86,27 @@ class ContactView(BaseModel):
     open_tasks: list[TaskView]
 
 
+class SimilarDeal(BaseModel):
+    deal_id: int
+    title: str
+    stage: Literal["won", "lost"]
+    amount_eur: int
+    contact_id: int
+    score: float
+    shared_terms: list[str] = Field(description="Words both deals' histories use, rarest first")
+    evidence: list[Passage] = Field(description="The passages closest to the open deal")
+
+
+def _passage(hit: Hit) -> Passage:
+    return Passage(
+        source=hit.source,
+        contact_id=hit.contact_id,
+        title=hit.title,
+        text=hit.text,
+        score=hit.score,
+    )
+
+
 def build_server(open_session: SessionFactory, embedder: Embedder | None = None) -> MCPServer:
     server = MCPServer(
         name="leadpilot",
@@ -117,16 +139,7 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
             session.commit()  # the index may have caught up with new records
         return SearchResult(
             method=results.method,
-            passages=[
-                Passage(
-                    source=h.source,
-                    contact_id=h.contact_id,
-                    title=h.title,
-                    text=h.text,
-                    score=h.score,
-                )
-                for h in results.hits
-            ],
+            passages=[_passage(h) for h in results.hits],
         )
 
     @server.tool(title="Read a contact", annotations=READ_ONLY)
@@ -151,5 +164,34 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
         with open_session() as session:
             deals = list_deals(session, stage, contact_id)
         return [DealView.model_validate(d) for d in deals]
+
+    @server.tool(name="similar_deals", title="Find similar past deals", annotations=READ_ONLY)
+    def similar_deals_tool(
+        deal_id: int,
+        limit: Annotated[int, Field(ge=1, le=10)] = 3,
+    ) -> list[SimilarDeal]:
+        """Won and lost deals of other customers that look most like this deal, closest first.
+
+        Use them to learn from what happened before: what won those deals, what lost them.
+        """
+        with open_session() as session:
+            try:
+                found = similar_deals(session, deal_id, limit, embedder)
+            except LookupError as exc:
+                raise ToolError(f"No deal with id {deal_id}.") from exc
+            session.commit()
+        return [
+            SimilarDeal(
+                deal_id=d.deal_id,
+                title=d.title,
+                stage="won" if d.stage == Stage.WON else "lost",
+                amount_eur=d.amount,
+                contact_id=d.contact_id,
+                score=d.score,
+                shared_terms=d.shared_terms,
+                evidence=[_passage(h) for h in d.evidence],
+            )
+            for d in found
+        ]
 
     return server
