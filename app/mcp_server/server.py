@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import __version__
+from app.domain.pipeline import Stage
 from app.memory.embeddings import Embedder
 from app.memory.search import search
-from app.memory.tools import contact_summary
+from app.memory.tools import MAX_DEALS, contact_summary, list_deals
 
 # Each call opens its own session, closed when the call ends: `SessionLocal` in the app,
 # a fixture in tests.
@@ -136,5 +137,19 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
         if summary is None:
             raise ToolError(f"No contact with id {contact_id}.")
         return ContactView.model_validate(summary)
+
+    @server.tool(
+        name="list_deals",
+        title="List deals",
+        description=f"Deals in the pipeline, newest first, {MAX_DEALS} at most.",
+        annotations=READ_ONLY,
+    )
+    def list_deals_tool(
+        stage: Annotated[Stage | None, Field(description="Only deals at this stage.")] = None,
+        contact_id: Annotated[int | None, Field(description="Only this contact's deals.")] = None,
+    ) -> list[DealView]:
+        with open_session() as session:
+            deals = list_deals(session, stage, contact_id)
+        return [DealView.model_validate(d) for d in deals]
 
     return server
