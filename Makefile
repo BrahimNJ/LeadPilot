@@ -1,4 +1,4 @@
-.PHONY: install run test lint format check docker eval migrate migration key key-read n8n
+.PHONY: install run test lint format check docker eval migrate migration key key-read n8n mcp mcp-inspect
 
 install:  ## Install the app and the dev tools in the active virtualenv
 	pip install -e ".[dev]"
@@ -29,6 +29,12 @@ migrate:  ## Apply the database migrations to DATABASE_URL
 
 migration:  ## Generate a migration from the models: make migration MSG="add a column"
 	alembic revision --autogenerate -m "$(MSG)"
+
+mcp:  ## Run the MCP server over stdio, as an MCP client starts it
+	python -m app.mcp_server
+
+mcp-inspect:  ## Open the MCP Inspector on the stdio server (needs Node.js)
+	npx @modelcontextprotocol/inspector python -m app.mcp_server
 
 key:  ## Create an API key and print it once: make key NAME=n8n
 	python -m app.cli keys create "$(NAME)"
