@@ -187,3 +187,15 @@ async def test_an_unknown_contact_resource_is_not_found(server, crm):
     async with Client(server) as client:
         with pytest.raises(MCPError, match="No contact with id 999"):
             await client.read_resource("leadpilot://contacts/999")
+
+
+async def test_prompts_guide_the_assistant_through_the_tools(server):
+    async with Client(server) as client:
+        names = {p.name for p in (await client.list_prompts()).prompts}
+        meeting = await client.get_prompt("prepare_meeting", {"contact_id": "7"})
+        review = await client.get_prompt("pipeline_review")
+
+    assert names == {"prepare_meeting", "pipeline_review"}
+    text = meeting.messages[0].content.text
+    assert "contact 7" in text and "similar_deals" in text
+    assert "pipeline_summary" in review.messages[0].content.text
