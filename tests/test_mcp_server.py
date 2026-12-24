@@ -117,3 +117,18 @@ async def test_list_deals_filters_by_stage(server, crm):
 
 async def test_list_deals_refuses_a_stage_that_does_not_exist(server, crm):
     assert (await call(server, "list_deals", stage="maybe")).is_error
+
+
+async def test_similar_deals_come_with_their_evidence(server, crm):
+    result = await call(server, "similar_deals", deal_id=crm["deal"].id)
+
+    (lost,) = result.structured_content["result"]
+    assert (lost["title"], lost["stage"]) == ("Orbit rollout", "lost")
+    assert {"soc", "security"} <= set(lost["shared_terms"])
+    assert "stalled" in lost["evidence"][0]["title"]
+
+
+async def test_similar_deals_of_an_unknown_deal_is_a_tool_error(server, crm):
+    result = await call(server, "similar_deals", deal_id=999)
+
+    assert result.is_error and "No deal with id 999" in result.content[0].text
