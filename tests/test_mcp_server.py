@@ -216,3 +216,12 @@ async def test_the_stdio_server_runs_as_a_process(tmp_path):
 
     assert "search_crm" in names
     assert summary.structured_content["open_deals"] == 0
+
+
+def test_building_the_server_leaves_the_app_logging_alone(session):
+    import logging
+
+    before = list(logging.getLogger().handlers)
+    build_server(lambda: nullcontext(session))
+
+    assert logging.getLogger().handlers == before

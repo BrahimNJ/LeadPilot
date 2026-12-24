@@ -7,6 +7,9 @@ the CRM's database.
 
 
 def main() -> None:  # pragma: no cover  (wiring only; tested through a real subprocess)
+    import logging
+    import sys
+
     from app.config import get_settings
     from app.db import SessionLocal, engine
     from app.mcp_server.server import build_server
@@ -14,6 +17,12 @@ def main() -> None:  # pragma: no cover  (wiring only; tested through a real sub
     from app.migrations import migrate
 
     settings = get_settings()
+    # stdout carries the protocol: every log line goes to stderr.
+    logging.basicConfig(
+        level=settings.log_level,
+        stream=sys.stderr,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
     if settings.run_migrations:
         migrate(engine)
     build_server(SessionLocal, from_settings(settings)).run("stdio")

@@ -118,6 +118,8 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
         description="Search a B2B sales CRM and learn from its past deals.",
         instructions=INSTRUCTIONS,
         version=__version__,
+        # The app sets up logging itself: one plain line per record, as Cloud Logging reads it.
+        log_level=None,
     )
 
     @server.tool(title="Search the CRM", annotations=READ_ONLY)
