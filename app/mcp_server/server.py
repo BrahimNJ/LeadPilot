@@ -6,17 +6,20 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import __version__
+from app.ai.context import ContactContext, render
 from app.domain.pipeline import Stage
 from app.memory.embeddings import Embedder
 from app.memory.search import Hit, search
 from app.memory.similar import similar_deals
 from app.memory.tools import MAX_DEALS, contact_summary, list_deals
+from app.models import Activity, Contact, Deal, Task, utcnow
 from app.routers.stats import Stats, pipeline_stats
 
 # Each call opens its own session, closed when the call ends: `SessionLocal` in the app,
@@ -201,4 +204,50 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
         with open_session() as session:
             return pipeline_stats(session)
 
+    @server.resource(
+        "leadpilot://pipeline",
+        title="Pipeline summary",
+        description="Headline numbers of the pipeline, as JSON.",
+        mime_type="application/json",
+    )
+    def pipeline_resource() -> str:
+        with open_session() as session:
+            return pipeline_stats(session).model_dump_json(indent=2)
+
+    @server.resource(
+        "leadpilot://contacts/{contact_id}",
+        title="Contact record",
+        description="A contact's record, as the copilot reads it: deals, tasks and activities.",
+        mime_type="text/plain",
+    )
+    def contact_resource(contact_id: int) -> str:
+        with open_session() as session:
+            record = _contact_record(session, contact_id)
+        if record is None:
+            raise ResourceNotFoundError(f"No contact with id {contact_id}.")
+        return record
+
     return server
+
+
+def _contact_record(session: Session, contact_id: int) -> str | None:
+    """The same text the copilot reads (app.ai.context.render): no email, no phone."""
+    contact = session.get(Contact, contact_id)
+    if contact is None:
+        return None
+    deals = list(session.scalars(select(Deal).where(Deal.contact_id == contact_id)))
+    activities = list(
+        session.scalars(
+            select(Activity)
+            .where(Activity.contact_id == contact_id)
+            .order_by(Activity.occurred_at.desc(), Activity.id.desc())
+        )
+    )
+    tasks = list(
+        session.scalars(select(Task).where(Task.contact_id == contact_id, Task.done_at.is_(None)))
+    )
+    return render(
+        ContactContext(
+            contact=contact, deals=deals, activities=activities, now=utcnow(), tasks=tasks
+        )
+    )
