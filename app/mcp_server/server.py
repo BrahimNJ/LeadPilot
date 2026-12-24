@@ -2,9 +2,11 @@
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -12,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.memory.embeddings import Embedder
 from app.memory.search import search
+from app.memory.tools import contact_summary
 
 # Each call opens its own session, closed when the call ends: `SessionLocal` in the app,
 # a fixture in tests.
@@ -47,6 +50,38 @@ class Passage(BaseModel):
 class SearchResult(BaseModel):
     method: Literal["words", "hybrid"] = Field(description="hybrid: words and meaning")
     passages: list[Passage]
+
+
+class CompanyView(BaseModel):
+    name: str
+    industry: str | None
+
+
+class DealView(BaseModel):
+    id: int
+    title: str
+    amount_eur: int
+    stage: str
+    contact_id: int
+    expected_close: date | None
+    closed_at: datetime | None
+
+
+class TaskView(BaseModel):
+    title: str
+    due: date | None
+
+
+class ContactView(BaseModel):
+    id: int
+    name: str
+    role: str | None
+    company: CompanyView | None
+    lead_score: int | None = Field(description="0 to 100, from the copilot; none until scored")
+    temperature: str | None = Field(description="hot, warm or cold")
+    last_contacted: datetime | None
+    deals: list[DealView]
+    open_tasks: list[TaskView]
 
 
 def build_server(open_session: SessionFactory, embedder: Embedder | None = None) -> MCPServer:
@@ -92,5 +127,14 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
                 for h in results.hits
             ],
         )
+
+    @server.tool(title="Read a contact", annotations=READ_ONLY)
+    def get_contact(contact_id: int) -> ContactView:
+        """Where a contact stands today: role, company, lead score, deals and open tasks."""
+        with open_session() as session:
+            summary = contact_summary(session, contact_id)
+        if summary is None:
+            raise ToolError(f"No contact with id {contact_id}.")
+        return ContactView.model_validate(summary)
 
     return server
