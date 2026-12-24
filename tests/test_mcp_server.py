@@ -1,9 +1,11 @@
 """The MCP server, through the SDK's own client, connected in memory."""
 
+import json
 from contextlib import nullcontext
 
 import pytest
 from mcp import Client
+from mcp.shared.exceptions import MCPError
 
 from app import __version__
 from app.mcp_server.server import build_server
@@ -159,3 +161,29 @@ async def test_every_tool_says_it_only_reads(server):
         assert hints.destructive_hint is False, tool.name
         assert tool.description, tool.name
         assert tool.output_schema, tool.name  # structured results, not free text
+
+
+async def read(server, uri):
+    async with Client(server) as client:
+        return await client.read_resource(uri)
+
+
+async def test_the_pipeline_is_a_json_resource(server, crm):
+    (content,) = (await read(server, "leadpilot://pipeline")).contents
+
+    assert content.mime_type == "application/json"
+    assert json.loads(content.text)["open_deals"] == 1
+
+
+async def test_each_contact_is_a_resource_without_their_contact_details(server, crm):
+    (content,) = (await read(server, f"leadpilot://contacts/{crm['ines'].id}")).contents
+
+    assert "Contact: Ines Moreau, CTO" in content.text
+    assert "Security review" in content.text
+    assert "ines@helio.io" not in content.text and "+33 6" not in content.text
+
+
+async def test_an_unknown_contact_resource_is_not_found(server, crm):
+    async with Client(server) as client:
+        with pytest.raises(MCPError, match="No contact with id 999"):
+            await client.read_resource("leadpilot://contacts/999")
