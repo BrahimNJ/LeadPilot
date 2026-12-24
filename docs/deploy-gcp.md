@@ -93,6 +93,12 @@ that reaches the database, for instance through the Cloud SQL Auth Proxy:
 DATABASE_URL="postgresql+psycopg://...@127.0.0.1:5432/leadpilot" python -m app.cli keys create n8n
 ```
 
+To use the CRM from Claude Code, Claude Desktop or Cursor over `/mcp`, also set
+`MCP_ALLOWED_HOSTS` to the service's host, for example
+`MCP_ALLOWED_HOSTS=["leadpilot-xxxx.a.run.app"]` (a JSON list: quote it, or put it in an
+`--env-vars-file`). Without it `/mcp` accepts localhost only and refuses Cloud Run's host. Give
+each client its own read-only key (`keys create NAME --read-only`); see [the MCP guide](mcp.md).
+
 The migrations run at startup. With `--max-instances` above 1, two instances can start at
 once: run `alembic upgrade head` before the deploy and set `RUN_MIGRATIONS=false`.
 
@@ -168,4 +174,6 @@ What to know about this mode:
   offline rules, so a public URL can't run up a Claude bill.
 - **Anyone can write.** API keys are off: don't put real data in it.
 - **No webhooks.** `WEBHOOKS_ENABLED=false`, or any visitor could make the demo call any URL.
+- **No remote MCP.** `MCP_ALLOWED_HOSTS` is not set, so `/mcp` refuses the demo's host. To try
+  the MCP server, run `leadpilot-mcp` locally.
 - **Requests are limited.** 120 per minute and per client; beyond that the API answers `429`.
