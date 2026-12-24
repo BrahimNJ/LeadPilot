@@ -227,6 +227,27 @@ def build_server(open_session: SessionFactory, embedder: Embedder | None = None)
             raise ResourceNotFoundError(f"No contact with id {contact_id}.")
         return record
 
+    @server.prompt(title="Prepare a meeting")
+    def prepare_meeting(contact_id: int) -> str:
+        """A one-page brief before meeting a contact: where things stand and what to ask."""
+        return (
+            f"I am about to meet contact {contact_id}. Read their record with get_contact and"
+            " search_crm (pass contact_id), then write a one-page brief: who they are, where"
+            " each deal stands, what they asked for or worried about, what is still unanswered,"
+            " and three questions to ask. If they have an open deal, call similar_deals and say"
+            " what won or lost deals like it. Cite the source of each fact."
+        )
+
+    @server.prompt(title="Review the pipeline")
+    def pipeline_review() -> str:
+        """Which open deals need attention this week, and why."""
+        return (
+            "Review the pipeline. Start with pipeline_summary, then list_deals for each open"
+            " stage. For the deals that need attention (no recent activity, a blocker in the"
+            " notes, a close date coming), say why with search_crm, check similar_deals, and"
+            " suggest one next step each. Cite the source of each fact. Keep it short."
+        )
+
     return server
 
 
