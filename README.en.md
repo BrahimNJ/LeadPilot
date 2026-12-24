@@ -236,7 +236,7 @@ docs/            # user guide, how it works, configuration, deployment, decision
 make check       # ruff, mypy (strict) and pytest with coverage
 ```
 
-394 tests and 96% coverage. CI runs them on every pull request, a second time on PostgreSQL,
+394 tests and 97% coverage. CI runs them on every pull request, a second time on PostgreSQL,
 audits the dependencies, and builds the Docker image and checks that it starts. The Claude
 paths run the real SDK against a fake HTTP transport, so the requests sent are tested too.
 
