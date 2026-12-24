@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.domain.pipeline import CLOSED_STAGES, Stage
 from app.models import Company, Contact, Deal, Task, utcnow
@@ -24,6 +25,11 @@ class Stats(BaseModel):
 @router.get("")
 def overview(session: SessionDep) -> Stats:
     """Headline numbers. `win_rate` is won / (won + lost), null until a deal is closed."""
+    return pipeline_stats(session)
+
+
+def pipeline_stats(session: Session) -> Stats:
+    """The headline numbers, for the API and the MCP server alike."""
     deals = {
         stage: (count, amount)
         for stage, count, amount in session.execute(
