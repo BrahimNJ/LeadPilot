@@ -24,6 +24,10 @@ Only the latest release is supported.
   no redirects, and signs each delivery with an HMAC-SHA256 of a timestamp and the body
 - Checks an API key on every request but `/health` when `REQUIRE_API_KEY` is on. Keys are
   256 random bits, stored as a SHA-256 hash, shown once at creation, and can be revoked
+- MCP server: the same read-only tools as the CRM agent, declared read-only to clients. `/mcp`
+  takes the same API keys (any valid key, read-only included) and only accepts the Host headers
+  in `MCP_ALLOWED_HOSTS`, localhost by default, against DNS rebinding
+  (see [ADR 0007](docs/adr/0007-mcp-server.md))
 
 ## Known limits
 
@@ -39,6 +43,9 @@ Only the latest release is supported.
   their own authentication.
 - The intake honeypot stops simple bots only. A public form also needs the rate limit, or a
   captcha in front of it.
+- An MCP client sends what the tools return to the model its user chose, outside LeadPilot's
+  control. The tools leave out emails and phone numbers, but notes and summaries go out:
+  connect only assistants your data may go to, with one read-only key per client.
 - `POST /ask` makes up to 8 model calls per question. Anyone who can reach an instance with
   `ANTHROPIC_API_KEY` set can spend on it: keep API keys on, and the rate limit, on any such
   instance. The public demo runs without the key.
