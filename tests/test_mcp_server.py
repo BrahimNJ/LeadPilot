@@ -87,3 +87,23 @@ async def test_a_search_with_a_bad_limit_is_refused(server, crm):
     result = await call(server, "search_crm", query="SOC 2", limit=500)
 
     assert result.is_error
+
+
+async def test_get_contact_gives_the_current_state_without_contact_details(server, crm):
+    result = await call(server, "get_contact", contact_id=crm["ines"].id)
+
+    data = result.structured_content
+    assert data["name"] == "Ines Moreau"
+    assert data["company"] == {"name": "Helio", "industry": "Energy"}
+    assert (data["lead_score"], data["temperature"]) == (82, "hot")
+    assert [d["title"] for d in data["deals"]] == ["Helio pilot"]
+    assert data["open_tasks"][0]["title"] == "Send the SOC 2 report"
+    # The email address and the phone number never leave the CRM.
+    assert "ines@helio.io" not in str(result) and "+33 6" not in str(result)
+
+
+async def test_an_unknown_contact_is_a_tool_error(server, crm):
+    result = await call(server, "get_contact", contact_id=999)
+
+    assert result.is_error
+    assert "No contact with id 999" in result.content[0].text
