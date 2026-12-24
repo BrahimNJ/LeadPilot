@@ -12,8 +12,8 @@ leads, répond aux questions sur tout le CRM en citant ses sources (RAG), tire l
 deals gagnés et perdus, et prévient l'équipe sur Slack et par email grâce à des webhooks
 signés et à n8n.
 
-**Mots-clés :** CRM · LLM (API Claude) · RAG · agent IA avec outils · recherche hybride
-(BM25 + embeddings) · webhooks · automatisation n8n · évaluation de LLM · FastAPI ·
+**Mots-clés :** CRM · LLM (API Claude) · RAG · agent IA avec outils · serveur MCP · recherche
+hybride (BM25 + embeddings) · webhooks · automatisation n8n · évaluation de LLM · FastAPI ·
 PostgreSQL · Docker · CI/CD · Google Cloud Run
 
 **Démo en ligne :** <https://leadpilot-demo-865877702597.europe-west1.run.app> ouvre la
@@ -67,6 +67,7 @@ flowchart LR
 | **Mémoire RAG et agent IA** : poser une question au CRM en langage naturel, et obtenir une réponse courte dont chaque affirmation cite une note, un email ou un deal | Génération augmentée par la recherche (RAG), boucle d'agent avec outils en lecture seule, citations natives |
 | **Recherche hybride** : BM25 sur tous les passages, plus des embeddings fusionnés par reciprocal rank fusion quand une clé Voyage est configurée | Recherche d'information sans moteur de recherche à faire tourner, en français et en anglais |
 | **Deals similaires** : pour un deal ouvert, les deals gagnés et perdus qui lui ressemblaient, et pourquoi | Transformer l'historique du CRM en leçons pour l'équipe |
+| **Serveur MCP** : le CRM utilisable depuis Claude Desktop, Claude Code ou Cursor, avec 5 outils en lecture seule, 2 ressources et 2 prompts, en local (stdio) ou à distance (`/mcp`, protégé par clé d'API) | Model Context Protocol, outils typés avec schémas de sortie, sécurité d'un serveur d'outils pour agents |
 | **Webhooks et n8n** : événements signés (`contact.became_hot`, `deal.won`...), un endpoint d'entrée des leads, 4 workflows n8n prêts à importer | Intégration événementielle : pattern outbox, signatures HMAC, relances, protection SSRF |
 | **Évaluation** : un jeu de données annoté pour les scores, un benchmark pour la recherche, avec leurs rapports | Mesurer une fonctionnalité d'IA au lieu de se fier à quelques réponses convaincantes |
 | **Les bases de la production** : clés d'API (complètes ou en lecture seule), migrations Alembic, limite de débit, Docker, CI sur PostgreSQL, déploiement sur Cloud Run | Livrer et faire tourner un vrai service |
@@ -99,6 +100,23 @@ Sans clé d'IA, `/ask` renvoie les enregistrements les plus pertinents au lieu d
 rédigée, donc l'application et ses tests tournent partout. `GET /deals/{id}/similar` et
 `GET /memory/search` n'ont besoin d'aucune clé. Chaque choix de conception est expliqué dans
 l'[ADR 0006](docs/adr/0006-crm-memory.md).
+
+## Utiliser le CRM depuis Claude, Claude Code ou Cursor (MCP)
+
+LeadPilot est aussi un **serveur MCP** (Model Context Protocol). Un assistant IA s'y branche et
+interroge le CRM lui-même : *« Quels deals sont en négociation ? Prépare mon rendez-vous avec
+Sarah Klein. »* Il appelle `search_crm`, `get_contact`, `list_deals`, `similar_deals` et
+`pipeline_summary`, les mêmes vues que l'agent, toutes en lecture seule et sans emails ni
+numéros de téléphone.
+
+```bash
+claude mcp add leadpilot -- /chemin/vers/leadpilot/.venv/bin/leadpilot-mcp      # en local
+claude mcp add --transport http leadpilot https://<hôte>/mcp \
+  --header "Authorization: Bearer lp_..."                                        # à distance
+```
+
+Configuration de Claude Desktop et Cursor dans le [guide MCP](docs/mcp.md), choix de conception
+dans l'[ADR 0007](docs/adr/0007-mcp-server.md).
 
 ## Automatisations avec les webhooks et n8n
 
@@ -164,7 +182,7 @@ métriques et les limites.
 - **Des réponses vérifiées.** Les scores reviennent selon un schéma JSON ; les réponses de
   l'agent reviennent avec des citations, comparées à ce que l'agent a réellement reçu.
 - **Fonctionne sans clé.** Des règles hors ligne scorent les leads et la recherche se fait sur
-  les mots : la démo, un clone tout neuf et les 369 tests n'ont besoin d'aucun réseau.
+  les mots : la démo, un clone tout neuf et les 394 tests n'ont besoin d'aucun réseau.
 - **Des erreurs explicites.** Une panne du fournisseur donne une `503` claire, un refus une
   `422`, jamais un plantage.
 - **Un fournisseur interchangeable.** Les routes dépendent de petites interfaces, pas d'un SDK.
@@ -209,6 +227,7 @@ Google Cloud Run
 app/
 ├── ai/          # le copilot LLM : Claude, règles hors ligne, ce que lit le modèle
 ├── memory/      # RAG : passages, BM25 + embeddings, deals similaires, l'agent et ses outils
+├── mcp_server/  # serveur MCP : outils, ressources et prompts, en stdio ou sur /mcp
 ├── domain/      # règles métier (étapes du pipeline, échéances, types d'événements)
 ├── webhooks/    # outbox, signature, contrôles SSRF, envoi
 ├── migrations/  # migrations Alembic
@@ -218,7 +237,7 @@ app/
 └── main.py      # configuration de l'application
 integrations/n8n/  # workflows n8n et fichier Compose
 evals/           # évaluation de l'IA : jeux de données, scripts, métriques, rapports
-tests/           # 369 tests, sans réseau
+tests/           # 394 tests, sans réseau
 docs/            # guide utilisateur, fonctionnement, configuration, déploiement, décisions
 ```
 
@@ -228,7 +247,7 @@ docs/            # guide utilisateur, fonctionnement, configuration, déploiemen
 make check       # ruff, mypy (strict) et pytest avec couverture
 ```
 
-369 tests et 96 % de couverture. La CI les lance sur chaque pull request, une seconde fois sur
+394 tests et 96 % de couverture. La CI les lance sur chaque pull request, une seconde fois sur
 PostgreSQL, audite les dépendances, construit l'image Docker et vérifie qu'elle démarre. Les
 appels à Claude passent par le vrai SDK, branché sur un faux transport HTTP : les requêtes
 envoyées sont donc testées aussi.
@@ -237,7 +256,7 @@ envoyées sont donc testées aussi.
 
 Clés d'API (stockées hachées, complètes ou en lecture seule), limite de débit, taille des
 requêtes limitée, en-têtes de sécurité, messages d'erreur génériques, contrôles SSRF sur les
-webhooks, et un agent dont les outils ne peuvent rien modifier. Un déploiement avec de vraies
+webhooks, un agent et un serveur MCP dont les outils ne peuvent rien modifier. Un déploiement avec de vraies
 données doit activer les clés (`REQUIRE_API_KEY=true`). Détails et limites connues dans
 [SECURITY.md](SECURITY.md).
 
@@ -250,6 +269,7 @@ La documentation détaillée est en anglais.
 - [Évaluation](docs/evaluation.md) : ce que mesurent les évaluations et comment les lire
 - [Configuration](docs/configuration.md) et [déploiement sur Cloud Run](docs/deploy-gcp.md)
 - [LeadPilot avec n8n](integrations/n8n/README.md) : webhooks, workflows et leur signature
+- [Serveur MCP](docs/mcp.md) : brancher Claude Desktop, Claude Code ou Cursor sur le CRM
 
 ## Prochaines étapes
 
