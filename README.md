@@ -221,7 +221,7 @@ métriques et les limites.
 - **Des réponses vérifiées.** Les scores reviennent selon un schéma JSON ; les réponses de
   l'agent reviennent avec des citations, comparées à ce que l'agent a réellement reçu.
 - **Fonctionne sans clé.** Des règles hors ligne scorent les leads et la recherche se fait sur
-  les mots : la démo, un clone tout neuf et les 394 tests n'ont besoin d'aucun réseau.
+  les mots : la démo, un clone tout neuf et les 484 tests n'ont besoin d'aucun réseau.
 - **Des erreurs explicites.** Une panne du fournisseur donne une `503` claire, un refus une
   `422`, jamais un plantage.
 - **Un fournisseur interchangeable.** Les routes dépendent de petites interfaces, pas d'un SDK.
@@ -277,7 +277,7 @@ app/
 └── main.py      # configuration de l'application
 integrations/n8n/  # workflows n8n et fichier Compose
 evals/           # évaluation de l'IA : jeux de données, scripts, métriques, rapports
-tests/           # 394 tests, sans réseau
+tests/           # 484 tests, sans réseau
 docs/            # guide utilisateur, fonctionnement, configuration, déploiement, décisions
 ```
 
@@ -287,7 +287,7 @@ docs/            # guide utilisateur, fonctionnement, configuration, déploiemen
 make check       # ruff, mypy (strict) et pytest avec couverture
 ```
 
-394 tests et 97 % de couverture. La CI les lance sur chaque pull request, une seconde fois sur
+484 tests et 97 % de couverture. La CI les lance sur chaque pull request, une seconde fois sur
 PostgreSQL, audite les dépendances, construit l'image Docker et vérifie qu'elle démarre. Les
 appels à Claude passent par le vrai SDK, branché sur un faux transport HTTP : les requêtes
 envoyées sont donc testées aussi.

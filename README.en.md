@@ -209,7 +209,7 @@ hybrid search and the agent's written answers are not measured yet: both need pa
 - **Checked answers.** Scores come back against a JSON schema; agent answers come back with
   citations that are checked against what the agent was shown.
 - **Works without a key.** Offline rules score leads and search runs on words, so the demo,
-  a fresh clone and the 394 tests need no network.
+  a fresh clone and the 484 tests need no network.
 - **Failures are explicit.** A provider outage is a clear `503`, a refusal a `422`, never a
   crash.
 - **Swappable provider.** Routers depend on small interfaces, not on an SDK.
@@ -265,7 +265,7 @@ app/
 └── main.py      # application setup
 integrations/n8n/  # n8n workflows and a Compose file
 evals/           # AI evaluation: datasets, runners, metrics, reports
-tests/           # 394 tests, no network needed
+tests/           # 484 tests, no network needed
 docs/            # user guide, how it works, configuration, deployment, decisions
 ```
 
@@ -275,7 +275,7 @@ docs/            # user guide, how it works, configuration, deployment, decision
 make check       # ruff, mypy (strict) and pytest with coverage
 ```
 
-394 tests and 97% coverage. CI runs them on every pull request, a second time on PostgreSQL,
+484 tests and 97% coverage. CI runs them on every pull request, a second time on PostgreSQL,
 audits the dependencies, and builds the Docker image and checks that it starts. The Claude
 paths run the real SDK against a fake HTTP transport, so the requests sent are tested too.
 
