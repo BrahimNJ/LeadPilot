@@ -17,6 +17,9 @@ LeadPilot reads environment variables, and a `.env` file locally. Every variable
 | `TRUST_FORWARDED_FOR` | `false` | Identify clients by the last `X-Forwarded-For` entry |
 | `REQUIRE_API_KEY` | `false` | Refuse requests without a valid API key, except `/health` |
 | `WEBHOOKS_ENABLED` | `true` | Serve `/webhooks` and deliver events. `false` on a public demo |
+| `PROPOSAL_TTL_HOURS` | `72` | Hours a proposal waits for a decision before it expires |
+| `PROPOSAL_MAX_REVISIONS` | `2` | Times a person may send a proposal back with feedback |
+| `PROPOSAL_SCAN_QUIET_DAYS` | `10` | The scan proposes for open deals with no contact for this long |
 | `MCP_HTTP_ENABLED` | `true` | Serve the MCP server on `/mcp`. The stdio server (`leadpilot-mcp`) does not depend on it |
 | `MCP_ALLOWED_HOSTS` | `[]` | Host headers `/mcp` accepts, as a JSON list, for example `["crm.example.com"]`. Empty: localhost only |
 | `WEBHOOK_DISPATCH_INTERVAL` | `10` | Seconds between two background deliveries. `0`: only `POST /webhooks/dispatch` |
