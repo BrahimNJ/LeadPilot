@@ -7,10 +7,12 @@ from datetime import date
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
+from sqlalchemy import text
 
 from app.actions.checkpoints import open_checkpointer
 from app.actions.graph import Deps, build
 from app.actions.proposers import OfflineProposer
+from app.migrations import FOREIGN_TABLES
 from tests.crm_records import kibo
 
 
@@ -61,6 +63,13 @@ def test_a_sqlite_file_keeps_them_in_a_file_beside_it(tmp_path, session):
     reason="needs TEST_DATABASE_URL on PostgreSQL",
 )
 def test_postgresql_keeps_them_in_the_same_database(session):
-    results = pause_then_resume_elsewhere(os.environ["TEST_DATABASE_URL"], session)
+    try:
+        results = pause_then_resume_elsewhere(os.environ["TEST_DATABASE_URL"], session)
+    finally:
+        session.rollback()
+        # Leave the shared test database as the other tests expect it.
+        tables = ", ".join(sorted(FOREIGN_TABLES))
+        session.execute(text(f"DROP TABLE IF EXISTS {tables}"))
+        session.commit()
 
     assert [r["status"] for r in results] == ["done", "done"]
