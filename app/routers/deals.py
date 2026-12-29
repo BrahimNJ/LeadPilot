@@ -4,9 +4,10 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import selectinload
 
+from app.crm import move_deal as move_deal_to
 from app.csv_export import MAX_EXPORT_ROWS, csv_response
 from app.domain.events import EventType
-from app.domain.pipeline import CLOSED_STAGES, Stage, TransitionError, check_transition
+from app.domain.pipeline import CLOSED_STAGES, Stage, TransitionError
 from app.models import Contact, Deal, utcnow
 from app.routers.deps import PaginationDep, SessionDep, get_or_404, paginate
 from app.schemas import DealIn, DealOut, Page, PipelineStage, StageChange
@@ -139,21 +140,9 @@ def delete_deal(deal_id: int, session: SessionDep) -> None:
 def move_deal(deal_id: int, payload: StageChange, session: SessionDep) -> DealOut:
     deal = get_or_404(session, Deal, deal_id)
     try:
-        check_transition(Stage(deal.stage), payload.stage)
+        move_deal_to(session, deal, payload.stage)
     except TransitionError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from None
-
-    previous = deal.stage
-    deal.stage = payload.stage
-    if payload.stage in (Stage.WON, Stage.LOST):
-        deal.closed_at = utcnow()
-    session.flush()
-    data = {"deal": dump(DealOut, deal), "previous_stage": previous}
-    emit(session, EventType.DEAL_STAGE_CHANGED, data)
-    if payload.stage == Stage.WON:
-        emit(session, EventType.DEAL_WON, data)
-    elif payload.stage == Stage.LOST:
-        emit(session, EventType.DEAL_LOST, data)
     session.commit()
     session.refresh(deal)
     return DealOut.model_validate(deal)
