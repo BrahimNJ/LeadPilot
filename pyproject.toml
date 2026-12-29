@@ -18,6 +18,12 @@ dependencies = [
   "httpx>=0.27",
   # The Model Context Protocol SDK: LeadPilot as an MCP server (app/mcp_server).
   "mcp>=2.4,<3",
+  # The proposals workflow (app/actions): a LangGraph graph that pauses for a person's
+  # decision, its state kept by a checkpointer on PostgreSQL or SQLite.
+  "langgraph>=1.3,<2",
+  "langgraph-checkpoint-postgres>=3.3,<4",
+  "langgraph-checkpoint-sqlite>=3.2,<4",
+  "psycopg-pool>=3.2",
 ]
 
 [project.scripts]
