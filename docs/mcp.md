@@ -15,13 +15,18 @@ deals like this one?". The decisions behind it are in [ADR 0007](adr/0007-mcp-se
 | Tool | `list_deals` | Deals, newest first, by stage or contact |
 | Tool | `similar_deals` | Won and lost deals of other customers that look like an open one, with evidence |
 | Tool | `pipeline_summary` | Open deals and their total, won and lost deals, win rate, tasks |
+| Tool | `propose_actions` | Asks the agent for next steps on a contact or deal; saves a proposal for a person to review |
+| Tool | `pending_proposals` | The proposals waiting for a decision |
 | Resource | `leadpilot://pipeline` | The pipeline summary, as JSON |
 | Resource | `leadpilot://contacts/{id}` | A contact's record, as the copilot reads it |
 | Prompt | `prepare_meeting` | A one-page brief before meeting a contact, with sources |
 | Prompt | `pipeline_review` | The open deals that need attention this week, and why |
 
-Every tool only reads, says so in its MCP annotations (`readOnlyHint`), and returns structured
-results. Contact email addresses and phone numbers are never returned.
+Every tool but `propose_actions` only reads and says so in its MCP annotations
+(`readOnlyHint`); all of them return structured results. `propose_actions` saves a proposal,
+and nothing else: it is marked as neither read-only nor destructive. No tool approves or
+rejects a proposal: a person does, in LeadPilot (see [the user guide](user-guide.md)). Contact
+email addresses and phone numbers are never returned.
 
 ## Two ways to connect
 
