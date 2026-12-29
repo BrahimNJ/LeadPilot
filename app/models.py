@@ -207,3 +207,36 @@ class MemoryDocument(Base):
     embedding: Mapped[list[float] | None] = mapped_column(JSON)
     embedding_model: Mapped[str | None] = mapped_column(String(100))
     indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AgentProposal(Base):
+    """Actions the agent proposed for a contact, waiting for a person, or decided.
+
+    The workflow that made it is paused in the checkpointer under `thread_id`, and resumes
+    when a person approves, rejects or asks for another try (see app.actions).
+    """
+
+    __tablename__ = "agent_proposals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    thread_id: Mapped[str] = mapped_column(String(36), unique=True)
+    # pending -> executed, rejected or expired; no_action when nothing needed doing.
+    status: Mapped[str] = mapped_column(String(12), default="pending", index=True)
+    # What asked for it: "request" (the API), "scan" (stalled deals), "mcp" (an assistant).
+    trigger: Mapped[str] = mapped_column(String(20))
+    goal: Mapped[str | None] = mapped_column(String(300))
+    contact_id: Mapped[int] = mapped_column(
+        ForeignKey("contacts.id", ondelete="CASCADE"), index=True
+    )
+    deal_id: Mapped[int | None] = mapped_column(ForeignKey("deals.id", ondelete="SET NULL"))
+    summary: Mapped[str] = mapped_column(Text, default="")
+    # The proposed actions, each with the rules' verdict (app.actions.schemas.CheckedAction).
+    actions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # What approving did, action by action (ActionResult).
+    results: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    feedback: Mapped[str | None] = mapped_column(Text)
+    revisions: Mapped[int] = mapped_column(Integer, default=0)
+    model: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
