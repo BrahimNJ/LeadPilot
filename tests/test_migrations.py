@@ -9,7 +9,7 @@ from sqlalchemy import Engine, inspect, text
 
 from app import models  # noqa: F401  (registers the tables)
 from app.db import Base, build_engine
-from app.migrations import alembic_config, migrate
+from app.migrations import FOREIGN_TABLES, alembic_config, include_object, migrate
 
 
 @pytest.fixture
@@ -29,7 +29,8 @@ def engine(tmp_path) -> Iterator[Engine]:
 
 def schema_differences(engine: Engine) -> list[object]:
     with engine.connect() as conn:
-        context = MigrationContext.configure(conn, opts={"compare_type": True})
+        opts = {"compare_type": True, "include_object": include_object}
+        context = MigrationContext.configure(conn, opts=opts)
         return list(compare_metadata(context, Base.metadata))
 
 
@@ -84,6 +85,6 @@ def test_every_migration_can_be_undone(engine):
         config.attributes["connection"] = connection
         command.downgrade(config, "base")
 
-    assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+    assert set(inspect(engine).get_table_names()) - FOREIGN_TABLES <= {"alembic_version"}
     migrate(engine)
     assert schema_differences(engine) == []

@@ -6,6 +6,24 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, inspect
 
+# Tables the PostgreSQL checkpointer creates and migrates itself (app.actions.checkpoints).
+FOREIGN_TABLES = frozenset(
+    {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
+)
+
+
+def include_object(
+    obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
+) -> bool:
+    """Leave the checkpointer's tables, and their indexes, out of the comparison."""
+    if not reflected or compare_to is not None:
+        return True
+    if type_ == "table":
+        return name not in FOREIGN_TABLES
+    table = getattr(getattr(obj, "table", None), "name", None)
+    return table not in FOREIGN_TABLES
+
+
 # The revision that matches the tables `create_all` used to make before migrations existed.
 BASELINE = "0001"
 
