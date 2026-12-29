@@ -38,6 +38,7 @@ from app.routers import (
     health,
     intake,
     memory,
+    proposals,
     stats,
     tasks,
     webhooks,
@@ -56,6 +57,7 @@ PROTECTED_ROUTERS = [
     tasks.router,
     intake.router,
     memory.router,
+    proposals.router,
 ]
 
 
@@ -82,6 +84,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if (mcp := getattr(app.state, "mcp", None)) is not None:
             await stack.enter_async_context(mcp.run())
         await stack.enter_async_context(_webhook_dispatcher(app.state.settings))
+        # The proposals' checkpointer, if a request opened it, closes on the way out.
+        stack.callback(proposals.close_proposals)
         yield
 
 
@@ -126,6 +130,10 @@ def create_app() -> FastAPI:
         openapi_tags=[
             {"name": "webhooks", "description": "Signed events for n8n and other automations"},
             {"name": "intake", "description": "Leads from forms and workflows"},
+            {
+                "name": "proposals",
+                "description": "Next steps the agent proposes, carried out once a person approves",
+            },
             {
                 "name": "memory",
                 "description": "Search the CRM, ask it questions, learn from similar deals",
