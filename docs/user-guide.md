@@ -313,6 +313,93 @@ The index follows the CRM by itself before every search. `POST /memory/reindex`,
 `python -m app.cli memory reindex`, brings it up to date ahead of time, which is when
 passages are embedded with `VOYAGE_API_KEY`.
 
+## Proposals: next steps the agent prepares
+
+The agent can prepare the next steps for a contact or a deal: a follow-up task, a note, an
+email to send, a deal moved on. **Nothing changes in the CRM until you approve.** It is built
+in [ADR 0008](adr/0008-agent-proposals.md).
+
+**Ask for a proposal.**
+
+```bash
+curl -X POST localhost:8000/proposals -H "Content-Type: application/json" \
+  -d '{"deal_id": 2, "goal": "Get a demo booked"}'
+```
+
+```json
+{
+  "id": 1,
+  "status": "pending",
+  "trigger": "request",
+  "goal": "Get a demo booked",
+  "contact_id": 2,
+  "deal_id": 2,
+  "summary": "No contact for 15 days while 'Warehouse dashboard' is in qualified.",
+  "actions": [
+    {
+      "kind": "create_task",
+      "title": "Follow up on Warehouse dashboard",
+      "due_in_days": 1,
+      "deal_id": 2,
+      "reason": "No contact for 15 days while the deal is in qualified.",
+      "problem": null
+    },
+    {
+      "kind": "draft_email",
+      "title": "Following up on Warehouse dashboard",
+      "body": "Hi Yanis,\n\nI wanted to follow up on Warehouse dashboard. Is anything still missing on your side to move forward? Happy to set up a short call this week.\n\nBest regards",
+      "deal_id": 2,
+      "reason": "No contact for 15 days while the deal is in qualified.",
+      "problem": null
+    }
+  ],
+  "model": "offline-rules",
+  "expires_at": "2027-01-01T20:24:30"
+}
+```
+
+(Shortened: empty fields are left out.) Give `contact_id` or `deal_id`, and a `goal` if you
+have one. Each action says why, from the record, and carries the rules' verdict: an action
+with a `problem` (a task that already exists, a deal that can't move back) can't be approved.
+
+**Decide.**
+
+```bash
+curl -X POST localhost:8000/proposals/1/approve -H "Content-Type: application/json" -d '{}'
+curl -X POST localhost:8000/proposals/1/approve -H "Content-Type: application/json" -d '{"actions": [0]}'
+curl -X POST localhost:8000/proposals/1/reject -H "Content-Type: application/json" \
+  -d '{"feedback": "She prefers a call", "revise": true}'
+```
+
+- `approve` carries out every approvable action, or the ones listed by index. The rules are
+  checked again first; an action that no longer fits is `skipped`, with the reason.
+  `results` says what each one created, such as `"record": "task:6"`.
+- A draft email is never sent: approving it creates a task "Send the email: ...", and the
+  draft stays in `results[].detail`.
+- `reject` turns the proposal down. With `"revise": true` the agent proposes again, taking
+  the feedback into account, up to `PROPOSAL_MAX_REVISIONS` times (2). The offline rules
+  can't read feedback, and say so in the summary.
+- A proposal is decided once: a second approval gets `409`. After `PROPOSAL_TTL_HOURS` (72)
+  it expires and can't be approved: ask for a new one.
+- `GET /proposals?status=pending` is the review queue; `contact_id` filters it.
+- Deciding takes a full API key: a read-only key can list proposals, not approve them.
+
+**Let the agent find the deals that need it.**
+
+```bash
+curl -X POST localhost:8000/proposals/scan
+python -m app.cli proposals scan --days 10
+python -m app.cli proposals pending
+```
+
+The scan proposes for every open deal with no contact for `PROPOSAL_SCAN_QUIET_DAYS` (10),
+ten at most, and skips deals that already have a pending proposal. The n8n workflow
+`daily-proposals.json` runs it every weekday at 8:30 and posts the queue to Slack.
+`proposal.created` and `proposal.executed` are webhook events.
+
+With `ANTHROPIC_API_KEY` set, Claude writes the proposals; without it, as on the public demo,
+offline rules propose a follow-up on a quiet deal and flag a close date that has passed.
+
 ## The sales overview
 
 `GET /stats` gives the headline numbers:
