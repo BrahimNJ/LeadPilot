@@ -5,6 +5,8 @@ contact, a stage change must follow the pipeline, a task must not repeat an open
 action that fails keeps its place in the proposal, with the problem, and can't be approved.
 """
 
+from collections.abc import Sequence
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,7 +39,7 @@ def check(session: Session, contact: Contact, action: ProposedAction) -> str | N
 
 
 def check_all(
-    session: Session, contact: Contact, actions: list[ProposedAction]
+    session: Session, contact: Contact, actions: Sequence[ProposedAction]
 ) -> list[CheckedAction]:
     return [CheckedAction(**a.model_dump(), problem=check(session, contact, a)) for a in actions]
 
