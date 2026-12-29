@@ -117,3 +117,26 @@ def test_memory_search_and_reindex(cli, session, capsys):
 
     assert cli("memory", "search", "kubernetes") == 0
     assert capsys.readouterr().out == "Nothing matches.\n"
+
+
+def test_proposals_scan_then_pending(session, proposals, capsys):
+    from tests.crm_records import kibo
+
+    crm = kibo(session)
+
+    def call(*argv):
+        return run(argv, lambda: nullcontext(session), proposals=lambda: proposals)
+
+    assert call("proposals", "scan", "--days", "10") == 0
+    assert call("proposals", "pending") == 0
+
+    out = capsys.readouterr().out
+    assert "2 proposals created, waiting for review." in out
+    assert f"contact {crm.contact.id}" in out
+    assert out.count("  contact ") == 4  # two proposals from the scan, two in the list
+
+
+def test_proposals_pending_says_when_there_is_none(session, proposals, capsys):
+    run(["proposals", "pending"], lambda: nullcontext(session), proposals=lambda: proposals)
+
+    assert capsys.readouterr().out == "No proposal is waiting for a decision.\n"
