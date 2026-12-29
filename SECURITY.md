@@ -18,6 +18,10 @@ Only the latest release is supported.
   or phone numbers. CRM text reaches the model as `search_result` blocks, as data, and a
   citation of a record the tools did not return is dropped
   (see [ADR 0006](docs/adr/0006-crm-memory.md))
+- Proposals: the agent writes nothing on its own. Each proposed action is checked against
+  the pipeline rules when proposed and again when a person approves it; the schema forbids
+  marking a deal won; emails are never sent. Approving takes a full API key, and no MCP tool
+  can approve (see [ADR 0008](docs/adr/0008-agent-proposals.md))
 - Runs in the container as a non-root user
 - Webhooks: refuses URLs to this machine or a private network, at creation and after DNS
   resolution before each send (`WEBHOOK_ALLOW_PRIVATE_URLS` lifts this for local use), follows
@@ -43,6 +47,9 @@ Only the latest release is supported.
   their own authentication.
 - The intake honeypot stops simple bots only. A public form also needs the rate limit, or a
   captcha in front of it.
+- Proposals are approved per API key, not per person: there are no user accounts yet, so
+  anyone with a full key can approve any proposal. The scan and each proposal may call the
+  model: on an instance with `ANTHROPIC_API_KEY`, keep API keys on and the rate limit set.
 - An MCP client sends what the tools return to the model its user chose, outside LeadPilot's
   control. The tools leave out emails and phone numbers, but notes and summaries go out:
   connect only assistants your data may go to, with one read-only key per client.
