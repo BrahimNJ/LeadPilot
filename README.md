@@ -12,8 +12,8 @@ leads, répond aux questions sur tout le CRM en citant ses sources (RAG), tire l
 deals gagnés et perdus, et prévient l'équipe sur Slack et par email grâce à des webhooks
 signés et à n8n.
 
-**Mots-clés :** CRM · LLM (API Claude) · RAG · agent IA avec outils · serveur MCP · recherche
-hybride (BM25 + embeddings) · webhooks · automatisation n8n · évaluation de LLM · FastAPI ·
+**Mots-clés :** CRM · LLM (API Claude) · RAG · agent IA avec outils · LangGraph ·
+human-in-the-loop · serveur MCP · recherche hybride (BM25 + embeddings) · webhooks · automatisation n8n · évaluation de LLM · FastAPI ·
 PostgreSQL · Docker · CI/CD · Google Cloud Run
 
 **Démo en ligne :** <https://leadpilot-demo-865877702597.europe-west1.run.app> ouvre la
@@ -38,6 +38,7 @@ flowchart LR
         D["<b>Score des leads</b> · LLM<br/><i>Sarah Klein : 90/100, chaud<br/>'deal en négociation, contactée il y a 2 jours'</i>"]
         E["<b>Interroger le CRM</b> · agent RAG<br/><i>'Pourquoi a-t-on perdu Helix Freight ?'<br/>→ 'Leur questionnaire sécurité est resté<br/>sans réponse 3 semaines [1]'</i>"]
         F["<b>Deals similaires</b><br/><i>Le deal ouvert de Kibo ressemble<br/>au deal perdu de Helix : même<br/>questionnaire sécurité sans réponse</i>"]
+        K["<b>L'agent propose, le commercial valide</b> · LangGraph<br/><i>'Pas de nouvelles de Kibo depuis 12 jours'<br/>→ tâche de relance + brouillon d'email<br/>[Valider] [Refuser] [Réviser]</i>"]
     end
 
     subgraph S4["4 · L'équipe est prévenue"]
@@ -52,6 +53,8 @@ flowchart LR
     C --> D
     C --> E
     C --> F
+    C --> K
+    K --> G
     D --> G
     E --> I
     G --> H
@@ -67,6 +70,7 @@ flowchart LR
 | **Mémoire RAG et agent IA** : poser une question au CRM en langage naturel, et obtenir une réponse courte dont chaque affirmation cite une note, un email ou un deal | Génération augmentée par la recherche (RAG), boucle d'agent avec outils en lecture seule, citations natives |
 | **Recherche hybride** : BM25 sur tous les passages, plus des embeddings fusionnés par reciprocal rank fusion quand une clé Voyage est configurée | Recherche d'information sans moteur de recherche à faire tourner, en français et en anglais |
 | **Deals similaires** : pour un deal ouvert, les deals gagnés et perdus qui lui ressemblaient, et pourquoi | Transformer l'historique du CRM en leçons pour l'équipe |
+| **Agent qui agit, avec validation humaine** : l'agent propose des actions (tâche, note, brouillon d'email, étape d'un deal) vérifiées par les règles du pipeline ; rien n'est écrit avant qu'un commercial valide, refuse ou demande une révision ; un scan quotidien des deals bloqués le déclenche tout seul | Orchestration d'agent avec LangGraph (`interrupt`, checkpointer PostgreSQL), human-in-the-loop, garde-fous contre les actions non voulues |
 | **Serveur MCP** : le CRM utilisable depuis Claude Desktop, Claude Code ou Cursor, avec 5 outils en lecture seule, 2 ressources et 2 prompts, en local (stdio) ou à distance (`/mcp`, protégé par clé d'API) | Model Context Protocol, outils typés avec schémas de sortie, sécurité d'un serveur d'outils pour agents |
 | **Webhooks et n8n** : événements signés (`contact.became_hot`, `deal.won`...), un endpoint d'entrée des leads, 4 workflows n8n prêts à importer | Intégration événementielle : pattern outbox, signatures HMAC, relances, protection SSRF |
 | **Évaluation** : un jeu de données annoté pour les scores, un benchmark pour la recherche, avec leurs rapports | Mesurer une fonctionnalité d'IA au lieu de se fier à quelques réponses convaincantes |
@@ -100,6 +104,41 @@ Sans clé d'IA, `/ask` renvoie les enregistrements les plus pertinents au lieu d
 rédigée, donc l'application et ses tests tournent partout. `GET /deals/{id}/similar` et
 `GET /memory/search` n'ont besoin d'aucune clé. Chaque choix de conception est expliqué dans
 l'[ADR 0006](docs/adr/0006-crm-memory.md).
+
+## Un agent qui agit, après validation (LangGraph)
+
+L'agent ne se contente plus de conseiller : il **prépare les prochaines étapes** d'un contact
+ou d'un deal, et les exécute **une fois qu'un commercial les a validées**.
+
+```mermaid
+flowchart LR
+    P[propose<br/>Claude ou règles hors ligne] --> C[check<br/>règles du pipeline]
+    C --> R{{review<br/>pause : interrupt}}
+    R -- valider --> X[execute<br/>règles revérifiées]
+    R -- réviser + feedback --> P
+    R -- refuser --> F([fin])
+```
+
+```bash
+curl -X POST localhost:8000/proposals -d '{"deal_id": 2}' -H "Content-Type: application/json"
+# → "Pas de contact depuis 15 jours" : 1. tâche de relance  2. brouillon d'email
+curl -X POST localhost:8000/proposals/1/approve -d '{"actions": [0]}' -H "Content-Type: application/json"
+# → la tâche est créée ; l'email n'est jamais envoyé
+```
+
+- Construit avec **LangGraph** : le workflow se met en pause (`interrupt`) et son état est
+  sauvegardé par un checkpointer (PostgreSQL, ou SQLite pour la démo) ; il reprend quand
+  quelqu'un décide, sur n'importe quelle instance.
+- **Rien n'est écrit sans validation**, les règles métier sont vérifiées à la proposition et
+  à nouveau à l'approbation, l'agent ne peut pas marquer un deal gagné, et une proposition
+  expire après 72 heures. Une injection de prompt cachée dans une note peut au pire faire
+  *proposer* une action, jamais l'exécuter.
+- **Il réagit tout seul** : un scan des deals sans contact depuis 10 jours, lancé chaque
+  matin par n8n, prépare les propositions et les poste sur Slack.
+- Un assistant connecté en MCP peut demander une proposition (`propose_actions`), jamais
+  l'approuver.
+
+Détails dans le [guide utilisateur](docs/user-guide.md) et l'[ADR 0008](docs/adr/0008-agent-proposals.md).
 
 ## Utiliser le CRM depuis Claude, Claude Code ou Cursor (MCP)
 
@@ -227,6 +266,7 @@ Google Cloud Run
 app/
 ├── ai/          # le copilot LLM : Claude, règles hors ligne, ce que lit le modèle
 ├── memory/      # RAG : passages, BM25 + embeddings, deals similaires, l'agent et ses outils
+├── actions/     # agent qui agit : workflow LangGraph, règles, proposeurs, checkpointer
 ├── mcp_server/  # serveur MCP : outils, ressources et prompts, en stdio ou sur /mcp
 ├── domain/      # règles métier (étapes du pipeline, échéances, types d'événements)
 ├── webhooks/    # outbox, signature, contrôles SSRF, envoi
@@ -273,7 +313,9 @@ La documentation détaillée est en anglais.
 
 ## Prochaines étapes
 
-- Mesurer la recherche hybride et noter la fidélité des réponses de l'agent
+- Évaluer l'agent : fidélité des réponses (LLM juge), choix des outils, qualité des propositions
+- Observabilité de l'IA (traces, coût et latence par question) et prompt caching
+- Mesurer la recherche hybride avec les embeddings
 - La recherche plein texte de PostgreSQL et pgvector, pour des CRM de plus de quelques dizaines
   de milliers d'enregistrements
 - Des rôles plus fins que les clés complètes et en lecture seule, et une interface web pour les
