@@ -1,3 +1,3 @@
 """LeadPilot: a CRM with an AI copilot."""
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"

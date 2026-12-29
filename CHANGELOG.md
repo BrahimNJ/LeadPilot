@@ -6,6 +6,8 @@ All notable changes to LeadPilot. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - The README is in French by default, with the English version in `README.en.md`
@@ -201,6 +203,7 @@ First release: companies, contacts, a forward-only deals pipeline, an activity t
 and a Claude copilot for lead scoring, relationship summaries and follow-up drafts, with
 an offline fallback. Container image and Cloud Run deployment guide.
 
+[0.8.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/BrahimNJ/LeadPilot/compare/v0.6.0...v0.6.1
