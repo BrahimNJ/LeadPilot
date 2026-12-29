@@ -11,8 +11,8 @@ history of a team, and puts an LLM to work on them. It scores leads, answers que
 the whole CRM with cited sources (RAG), learns from past won and lost deals, and pushes what
 happens to Slack and email through signed webhooks and n8n.
 
-**Keywords:** CRM · LLM (Claude API) · RAG · AI agent with tool use · MCP server · hybrid
-search (BM25 + embeddings) · webhooks · n8n automation · LLM evaluation · FastAPI · PostgreSQL · Docker ·
+**Keywords:** CRM · LLM (Claude API) · RAG · AI agent with tool use · LangGraph ·
+human-in-the-loop · MCP server · hybrid search (BM25 + embeddings) · webhooks · n8n automation · LLM evaluation · FastAPI · PostgreSQL · Docker ·
 CI/CD · Google Cloud Run
 
 **Live demo:** <https://leadpilot-demo-865877702597.europe-west1.run.app> opens the
@@ -36,6 +36,7 @@ flowchart LR
         D["<b>Lead scoring</b> · LLM<br/><i>Sarah Klein: 90/100, hot<br/>'deal in negotiation, contacted 2 days ago'</i>"]
         E["<b>Ask the CRM</b> · RAG agent<br/><i>'Why did we lose Helix Freight?'<br/>→ 'Their security questionnaire went<br/>unanswered for 3 weeks [1]'</i>"]
         F["<b>Similar deals</b><br/><i>Kibo's open deal looks like<br/>Helix's lost one: same unanswered<br/>security questionnaire</i>"]
+        K["<b>The agent proposes, a person approves</b> · LangGraph<br/><i>'No news from Kibo for 12 days'<br/>→ a follow-up task + a draft email<br/>[Approve] [Reject] [Revise]</i>"]
     end
 
     subgraph S4["4 · The team is told"]
@@ -50,6 +51,8 @@ flowchart LR
     C --> D
     C --> E
     C --> F
+    C --> K
+    K --> G
     D --> G
     E --> I
     G --> H
@@ -65,6 +68,7 @@ flowchart LR
 | **RAG memory and AI agent**: ask the CRM a question in plain language, get a short answer whose every claim cites a note, email or deal | Retrieval-augmented generation, an agent loop with read-only tools, native citations |
 | **Hybrid search**: BM25 over every passage, plus embeddings fused by reciprocal rank fusion when a Voyage key is set | Information retrieval without a search engine to run, French and English |
 | **Similar deals**: for an open deal, the won and lost deals that looked like it, and why | Turning CRM history into lessons for the team |
+| **An agent that acts, after approval**: the agent proposes actions (task, note, draft email, deal stage) checked against the pipeline rules; nothing is written until a salesperson approves, rejects or asks for a revision; a daily scan of quiet deals sets it off on its own | Agent orchestration with LangGraph (`interrupt`, PostgreSQL checkpointer), human-in-the-loop, guardrails against unwanted actions |
 | **MCP server**: the CRM usable from Claude Desktop, Claude Code or Cursor, with 5 read-only tools, 2 resources and 2 prompts, locally (stdio) or remotely (`/mcp`, behind an API key) | Model Context Protocol, typed tools with output schemas, securing a tool server for agents |
 | **Webhooks and n8n**: signed events (`contact.became_hot`, `deal.won`...), a lead intake endpoint, 4 ready-to-import n8n workflows | Event-driven integration: outbox pattern, HMAC signatures, retries, SSRF protection |
 | **Evaluation**: a labelled dataset for the lead scores, a retrieval benchmark for the search, both with reports | Measuring an AI feature instead of trusting a few good-looking answers |
@@ -94,6 +98,40 @@ curl -X POST localhost:8000/ask -H "content-type: application/json" \
 Without an AI key, `/ask` returns the most relevant records instead of a written answer, so
 the app and its tests run anywhere. `GET /deals/{id}/similar` and `GET /memory/search` need
 no key at all. Every design decision is in [ADR 0006](docs/adr/0006-crm-memory.md).
+
+## An agent that acts, once approved (LangGraph)
+
+The agent no longer only advises: it **prepares the next steps** for a contact or a deal, and
+carries them out **once a salesperson approves them**.
+
+```mermaid
+flowchart LR
+    P[propose<br/>Claude or offline rules] --> C[check<br/>pipeline rules]
+    C --> R{{review<br/>pause: interrupt}}
+    R -- approve --> X[execute<br/>rules checked again]
+    R -- revise + feedback --> P
+    R -- reject --> F([end])
+```
+
+```bash
+curl -X POST localhost:8000/proposals -d '{"deal_id": 2}' -H "Content-Type: application/json"
+# → "No contact for 15 days": 1. a follow-up task  2. a draft email
+curl -X POST localhost:8000/proposals/1/approve -d '{"actions": [0]}' -H "Content-Type: application/json"
+# → the task is created; the email is never sent
+```
+
+- Built with **LangGraph**: the workflow pauses (`interrupt`) and a checkpointer keeps its
+  state (PostgreSQL, or SQLite for the demo); it resumes when someone decides, on any
+  instance.
+- **Nothing is written without approval**: the rules are checked when proposed and again
+  when approved, the agent can't mark a deal won, and a proposal expires after 72 hours. A
+  prompt injection hidden in a note can at worst make it *propose* an action, never run one.
+- **It reacts on its own**: a scan of deals with no contact for 10 days, run every morning by
+  n8n, prepares proposals and posts them to Slack.
+- An assistant connected over MCP can ask for a proposal (`propose_actions`), never approve
+  one.
+
+Details in the [user guide](docs/user-guide.md) and [ADR 0008](docs/adr/0008-agent-proposals.md).
 
 ## Use the CRM from Claude, Claude Code or Cursor (MCP)
 
@@ -216,6 +254,7 @@ Google Cloud Run
 app/
 ├── ai/          # the LLM copilot: Claude, offline rules, what the model reads
 ├── memory/      # RAG: passages, BM25 + embeddings, similar deals, the agent and its tools
+├── actions/     # the agent that acts: LangGraph workflow, rules, proposers, checkpointer
 ├── mcp_server/  # MCP server: tools, resources and prompts, over stdio or /mcp
 ├── domain/      # business rules (pipeline stages, task due dates, event types)
 ├── webhooks/    # outbox, signature, SSRF checks, dispatcher
@@ -258,7 +297,9 @@ and known limits in [SECURITY.md](SECURITY.md).
 
 ## What's next
 
-- Measure the hybrid search and grade the agent's answers for faithfulness
+- Evaluate the agent: answer faithfulness (LLM judge), tool choice, proposal quality
+- AI observability (traces, cost and latency per question) and prompt caching
+- Measure the hybrid search with embeddings
 - PostgreSQL full-text search and pgvector, for CRMs beyond tens of thousands of records
 - Finer roles than full and read-only keys, and a web interface for sales teams
 
