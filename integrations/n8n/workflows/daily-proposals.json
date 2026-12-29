@@ -1,0 +1,129 @@
+{
+  "name": "LeadPilot: daily proposals for quiet deals",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "9fa3611a-9129-5620-bce4-a02eb766f1df",
+      "name": "Weekdays at 8:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_URL }}/proposals/scan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "0fed4720-a65b-5fe1-aad1-8f6c738fc97a",
+      "name": "Scan quiet deals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "leadpilot-api-key",
+          "name": "LeadPilot API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One Slack message: each new proposal, its actions, and where to decide.\nconst proposals = $input.all().flatMap((item) => (Array.isArray(item.json) ? item.json : [item.json]));\nconst fresh = proposals.filter((p) => p && p.status === 'pending');\nif (fresh.length === 0) {\n  return [{ json: { text: '*Proposals*: no quiet deal today.' } }];\n}\nconst blocks = fresh.map((p) => {\n  const steps = p.actions\n    .filter((a) => a.problem === null)\n    .map((a, i) => `   ${i + 1}. ${a.title}`);\n  return `• *#${p.id}* (contact ${p.contact_id}): ${p.summary}\\n${steps.join('\\n')}\\n   Approve: POST /proposals/${p.id}/approve`;\n});\nreturn [{ json: { text: `*Proposals waiting for review* (${fresh.length})\\n${blocks.join('\\n')}` } }];\n"
+      },
+      "id": "4d0180dd-66ae-5e6f-9d24-117e96e99d1a",
+      "name": "Write the message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "#sales",
+          "mode": "name"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "fcfa9889-3956-5623-892e-c9cac8c140cf",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "slack",
+          "name": "Slack"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekdays at 8:30": {
+      "main": [
+        [
+          {
+            "node": "Scan quiet deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan quiet deals": {
+      "main": [
+        [
+          {
+            "node": "Write the message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the message": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
