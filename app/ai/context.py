@@ -8,7 +8,10 @@ leaves the CRM.
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from app.models import Activity, Contact, Deal, Task
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Activity, Contact, Deal, Task, utcnow
 
 MAX_ACTIVITIES = 50
 
@@ -20,6 +23,28 @@ class ContactContext:
     activities: list[Activity]  # newest first
     now: datetime
     tasks: list[Task] = field(default_factory=list)  # open ones, soonest first
+
+
+def load(session: Session, contact: Contact) -> ContactContext:
+    """Everything the copilot reads about a contact: deals, activities, open tasks."""
+    deals = list(session.scalars(select(Deal).where(Deal.contact_id == contact.id)))
+    activities = list(
+        session.scalars(
+            select(Activity)
+            .where(Activity.contact_id == contact.id)
+            .order_by(Activity.occurred_at.desc(), Activity.id.desc())
+        )
+    )
+    tasks = list(
+        session.scalars(
+            select(Task)
+            .where(Task.contact_id == contact.id, Task.done_at.is_(None))
+            .order_by(Task.due_date.asc().nulls_last(), Task.id)
+        )
+    )
+    return ContactContext(
+        contact=contact, deals=deals, activities=activities, now=utcnow(), tasks=tasks
+    )
 
 
 def render(ctx: ContactContext) -> str:

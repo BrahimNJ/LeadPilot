@@ -3,15 +3,14 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
-from app.ai.context import ContactContext
+from app.ai.context import ContactContext, load
 from app.ai.copilot import Copilot, CopilotError, CopilotRefused
 from app.ai.offline import OfflineCopilot
 from app.ai.schemas import FollowUpDraft, Insights, Language, ScoreResult
 from app.config import get_settings
 from app.domain.events import EventType
-from app.models import Activity, Contact, Deal, Task, utcnow
+from app.models import Contact
 from app.routers.deps import SessionDep, get_or_404
 from app.schemas import ContactOut
 from app.webhooks.outbox import dump, emit
@@ -37,25 +36,7 @@ CopilotDep = Annotated[Copilot, Depends(get_copilot)]
 
 
 def load_context(session: SessionDep, contact_id: int) -> ContactContext:
-    contact = get_or_404(session, Contact, contact_id)
-    deals = list(session.scalars(select(Deal).where(Deal.contact_id == contact_id)))
-    activities = list(
-        session.scalars(
-            select(Activity)
-            .where(Activity.contact_id == contact_id)
-            .order_by(Activity.occurred_at.desc(), Activity.id.desc())
-        )
-    )
-    tasks = list(
-        session.scalars(
-            select(Task)
-            .where(Task.contact_id == contact_id, Task.done_at.is_(None))
-            .order_by(Task.due_date.asc().nulls_last(), Task.id)
-        )
-    )
-    return ContactContext(
-        contact=contact, deals=deals, activities=activities, now=utcnow(), tasks=tasks
-    )
+    return load(session, get_or_404(session, Contact, contact_id))
 
 
 def copilot_http_error(exc: CopilotError) -> HTTPException:
