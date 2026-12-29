@@ -15,11 +15,26 @@ All notable changes to LeadPilot. The format follows
   on `/mcp`, behind the API keys ([ADR 0007](docs/adr/0007-mcp-server.md), [guide](docs/mcp.md))
 - `MCP_HTTP_ENABLED` and `MCP_ALLOWED_HOSTS` settings
 - `make mcp-inspect` opens the server in the MCP Inspector
+- **Proposals, an agent that acts once approved**: `POST /proposals` asks the agent for up
+  to five next steps on a contact or a deal (a task, a note, a draft email, a deal moved
+  on), each checked against the pipeline rules. Nothing is written until a person approves
+  some or all with `POST /proposals/{id}/approve`; `/reject` turns them down or, with
+  `revise`, sends them back with feedback. A LangGraph workflow pauses for the decision
+  (`interrupt`), its state in a checkpointer on PostgreSQL, SQLite or memory. Claude writes
+  the plan as structured output, or offline rules without a key
+  ([ADR 0008](docs/adr/0008-agent-proposals.md))
+- `POST /proposals/scan`, `python -m app.cli proposals scan|pending` and the n8n workflow
+  `daily-proposals.json`: proposals for open deals gone quiet, every weekday
+- `proposal.created` and `proposal.executed` webhook events
+- MCP tools `propose_actions` and `pending_proposals`; no tool can approve
+- `PROPOSAL_TTL_HOURS`, `PROPOSAL_MAX_REVISIONS` and `PROPOSAL_SCAN_QUIET_DAYS` settings
 
 ### Changed
 
 - `/stats` and the agent's contact and deal views are plain functions, shared with the MCP
   server
+- Creating a task, logging an activity and moving a deal are shared writes (`app/crm.py`),
+  so the API and approved proposals apply the same rules and queue the same events
 
 ## [0.7.0] - 2026-12-23
 
