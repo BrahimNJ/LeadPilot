@@ -69,7 +69,12 @@ class Proposals:
             "goal": goal,
             "revisions": 0,
         }
-        self._run(session, proposal, start)
+        try:
+            self._run(session, proposal, start)
+        except Exception:
+            # The caller rolls the row back; the half-run must not linger either.
+            self.checkpointer.delete_thread(proposal.thread_id)
+            raise
         if proposal.status == "pending":
             emit(session, EventType.PROPOSAL_CREATED, {"proposal": dump(ProposalOut, proposal)})
         return proposal
