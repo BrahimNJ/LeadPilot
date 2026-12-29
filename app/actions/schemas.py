@@ -1,8 +1,9 @@
 """What the agent may propose, and what becomes of each proposal."""
 
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 ActionKind = Literal["create_task", "log_note", "draft_email", "move_deal"]
 # A win is for a person to record: the agent may move a deal forward or mark it lost.
@@ -67,3 +68,25 @@ class ActionResult(BaseModel):
     status: Literal["done", "skipped"]
     record: str | None = Field(default=None, description='What it created: "task:12"...')
     detail: str | None = None
+
+
+class ProposalOut(BaseModel):
+    """A proposal as the API, the MCP server and the webhooks show it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: ProposalStatus
+    trigger: str
+    goal: str | None
+    contact_id: int
+    deal_id: int | None
+    summary: str
+    actions: list[CheckedAction]
+    results: list[ActionResult] | None
+    feedback: str | None
+    revisions: int
+    model: str
+    created_at: datetime
+    expires_at: datetime
+    decided_at: datetime | None
