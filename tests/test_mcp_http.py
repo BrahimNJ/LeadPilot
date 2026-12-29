@@ -48,7 +48,15 @@ def test_a_remote_client_lists_the_tools(mcp_client):
 
     assert response.status_code == 200
     names = {t["name"] for t in response.json()["result"]["tools"]}
-    assert names == {"search_crm", "get_contact", "list_deals", "similar_deals", "pipeline_summary"}
+    assert names == {
+        "search_crm",
+        "get_contact",
+        "list_deals",
+        "similar_deals",
+        "pipeline_summary",
+        "propose_actions",
+        "pending_proposals",
+    }
 
 
 def test_a_tool_call_reads_the_same_database_as_the_api(mcp_client, session):
