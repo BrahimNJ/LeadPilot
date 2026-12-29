@@ -1,6 +1,6 @@
 # LeadPilot with n8n
 
-Three [n8n](https://n8n.io) workflows built on LeadPilot's webhooks and API, and a Compose
+Five [n8n](https://n8n.io) workflows built on LeadPilot's webhooks and API, and a Compose
 file to run them on your machine.
 
 | Workflow | Trigger | What it does |
@@ -8,6 +8,7 @@ file to run them on your machine.
 | [`leadpilot-events.json`](workflows/leadpilot-events.json) | LeadPilot webhook | Checks the signature, then posts hot leads to Slack and adds a kick-off task when a deal is won |
 | [`form-to-lead.json`](workflows/form-to-lead.json) | n8n form | Creates the lead with `POST /intake/leads`, then scores it |
 | [`overdue-digest.json`](workflows/overdue-digest.json) | Weekdays at 8:00 | Emails the list of overdue tasks, if there are any |
+| [`daily-proposals.json`](workflows/daily-proposals.json) | Weekdays at 8:30 | Scans for quiet deals (`POST /proposals/scan`), and posts the proposals waiting for review to Slack |
 | [`weekly-pipeline-brief.json`](workflows/weekly-pipeline-brief.json) | Mondays at 8:00 | Asks the CRM agent (`POST /ask`) which deals need attention, learning from similar past deals, and posts the cited answer to Slack |
 
 ```mermaid
