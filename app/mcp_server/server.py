@@ -9,17 +9,16 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceNotFoundError, ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import __version__
-from app.ai.context import ContactContext, render
+from app.ai.context import load, render
 from app.domain.pipeline import Stage
 from app.memory.embeddings import Embedder
 from app.memory.search import Hit, search
 from app.memory.similar import similar_deals
 from app.memory.tools import MAX_DEALS, contact_summary, list_deals
-from app.models import Activity, Contact, Deal, Task, utcnow
+from app.models import Contact
 from app.routers.stats import Stats, pipeline_stats
 
 # Each call opens its own session, closed when the call ends: `SessionLocal` in the app,
@@ -258,19 +257,4 @@ def _contact_record(session: Session, contact_id: int) -> str | None:
     contact = session.get(Contact, contact_id)
     if contact is None:
         return None
-    deals = list(session.scalars(select(Deal).where(Deal.contact_id == contact_id)))
-    activities = list(
-        session.scalars(
-            select(Activity)
-            .where(Activity.contact_id == contact_id)
-            .order_by(Activity.occurred_at.desc(), Activity.id.desc())
-        )
-    )
-    tasks = list(
-        session.scalars(select(Task).where(Task.contact_id == contact_id, Task.done_at.is_(None)))
-    )
-    return render(
-        ContactContext(
-            contact=contact, deals=deals, activities=activities, now=utcnow(), tasks=tasks
-        )
-    )
+    return render(load(session, contact))
