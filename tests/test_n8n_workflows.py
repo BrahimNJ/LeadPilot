@@ -215,3 +215,53 @@ def test_the_weekly_brief_lists_the_answer_and_its_sources(response, expected):
     )
 
     assert json.loads(result.stdout) == [{"json": {"text": expected}}]
+
+
+MESSAGE_HARNESS = """
+const [code, items] = process.argv.slice(1);
+const $input = { all: () => JSON.parse(items).map((json) => ({ json })) };
+const run = new Function('$input', `return (async () => {${code}})();`);
+run($input).then((out) => console.log(JSON.stringify(out)));
+"""
+
+
+def proposals_message(items):
+    code = next(
+        node["parameters"]["jsCode"]
+        for _, node in nodes_of("n8n-nodes-base.code")
+        if node["name"] == "Write the message"
+    )
+    result = subprocess.run(
+        [NODE, "-e", MESSAGE_HARNESS, code, json.dumps(items)],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    return json.loads(result.stdout)[0]["json"]["text"]
+
+
+@needs_node
+def test_the_proposals_message_lists_what_can_be_approved():
+    proposal = {
+        "id": 7,
+        "status": "pending",
+        "contact_id": 3,
+        "summary": "No contact for 12 days.",
+        "actions": [
+            {"title": "Follow up on Kibo rollout", "problem": None},
+            {"title": "Send the pricing grid", "problem": "an open task already has this title"},
+        ],
+    }
+
+    text = proposals_message([proposal])
+
+    assert "*Proposals waiting for review* (1)" in text
+    assert "1. Follow up on Kibo rollout" in text
+    assert "Send the pricing grid" not in text
+    assert "POST /proposals/7/approve" in text
+
+
+@needs_node
+def test_a_quiet_day_says_so():
+    assert proposals_message([]) == "*Proposals*: no quiet deal today."
