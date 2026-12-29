@@ -25,7 +25,16 @@ def main() -> None:  # pragma: no cover  (wiring only; tested through a real sub
     )
     if settings.run_migrations:
         migrate(engine)
-    build_server(SessionLocal, from_settings(settings)).run("stdio")
+    from functools import cache
+
+    from app.actions import setup
+    from app.actions.service import Proposals
+
+    @cache  # opened on the first proposal, then kept for the process's life
+    def proposals() -> Proposals:
+        return setup.from_settings(settings)[0]
+
+    build_server(SessionLocal, from_settings(settings), proposals).run("stdio")
 
 
 if __name__ == "__main__":  # pragma: no cover

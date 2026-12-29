@@ -5,6 +5,8 @@ same as any other caller: `Authorization: Bearer lp_...` or `X-API-Key: lp_...`.
 only reads, so a read-only key is enough.
 """
 
+from collections.abc import Callable
+
 import anyio.to_thread
 from fastapi import FastAPI
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
@@ -14,6 +16,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.actions.service import Proposals
 from app.auth import find_key
 from app.config import Settings
 from app.mcp_server.server import SessionFactory, build_server
@@ -52,10 +55,14 @@ class ApiKeyGuard:
 
 
 def mount_mcp(
-    app: FastAPI, settings: Settings, open_session: SessionFactory, embedder: Embedder | None
+    app: FastAPI,
+    settings: Settings,
+    open_session: SessionFactory,
+    embedder: Embedder | None,
+    proposals: Callable[[], Proposals] | None = None,
 ) -> StreamableHTTPSessionManager:
     """Serve the MCP server on /mcp. The caller runs the returned manager for the app's life."""
-    server = build_server(open_session, embedder)
+    server = build_server(open_session, embedder, proposals)
     security = None  # the SDK's default: only localhost, against DNS rebinding
     if settings.mcp_allowed_hosts:
         security = TransportSecuritySettings(

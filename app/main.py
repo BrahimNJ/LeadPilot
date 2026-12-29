@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import __version__, models  # noqa: F401  (registers the tables)
+from app.actions.service import Proposals
 from app.config import Settings, get_settings
 from app.db import SessionLocal, engine, get_session
 from app.demo import seed_demo
@@ -167,8 +168,21 @@ def create_app() -> FastAPI:
     if settings.webhooks_enabled:
         app.include_router(webhooks.router, dependencies=guard)
     if settings.mcp_http_enabled:
-        app.state.mcp = mount_mcp(app, settings, _session_factory(app), from_settings(settings))
+        app.state.mcp = mount_mcp(
+            app, settings, _session_factory(app), from_settings(settings), _proposals(app)
+        )
     return app
+
+
+def _proposals(app: FastAPI) -> Callable[[], Proposals]:
+    """The proposals service for /mcp, honouring an override of `get_proposals` as above."""
+
+    def service() -> Proposals:
+        override = app.dependency_overrides.get(proposals.get_proposals)
+        found: Proposals = override() if override is not None else proposals.get_proposals()
+        return found
+
+    return service
 
 
 def _session_factory(app: FastAPI) -> Callable[[], AbstractContextManager[Session]]:

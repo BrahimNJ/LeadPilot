@@ -28,7 +28,8 @@ async def test_the_server_introduces_itself(server):
         instructions = client.instructions
 
     assert (info.name, info.version) == ("leadpilot", __version__)
-    assert "Every tool only reads." in instructions
+    assert "These tools only read." in instructions
+    assert "No tool approves one." in instructions
 
 
 @pytest.fixture
