@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
+from app.crm import add_task
 from app.domain.events import EventType
 from app.models import Contact, Deal, Task, utcnow
 from app.routers.deps import PaginationDep, SessionDep, get_or_404, paginate
@@ -40,10 +41,7 @@ def _save(session: SessionDep, task: Task) -> TaskOut:
 def create_task(contact_id: int, payload: TaskIn, session: SessionDep) -> TaskOut:
     contact = get_or_404(session, Contact, contact_id)
     _check_deal(session, payload.deal_id, contact.id)
-    task = Task(contact_id=contact.id, **payload.model_dump())
-    session.add(task)
-    session.flush()
-    emit(session, EventType.TASK_CREATED, {"task": dump(TaskOut, task)})
+    task = add_task(session, contact, payload.title, payload.due_date, payload.deal_id)
     return _save(session, task)
 
 
