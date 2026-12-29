@@ -16,6 +16,9 @@ class EventType(StrEnum):
     TASK_COMPLETED = "task.completed"
     # A lead that came in through POST /intake/leads, new contact or not.
     LEAD_RECEIVED = "lead.received"
+    # The agent proposed actions for a person to review, and a person approved some.
+    PROPOSAL_CREATED = "proposal.created"
+    PROPOSAL_EXECUTED = "proposal.executed"
     # Sent on demand to check that a webhook is reachable; nobody subscribes to it.
     PING = "ping"
 
@@ -34,5 +37,7 @@ DESCRIPTIONS: dict[EventType, str] = {
     EventType.TASK_CREATED: "A follow-up task is added",
     EventType.TASK_COMPLETED: "A task is done, the first time it is completed",
     EventType.LEAD_RECEIVED: "A lead came in through POST /intake/leads",
+    EventType.PROPOSAL_CREATED: "The agent proposed actions that wait for a person's review",
+    EventType.PROPOSAL_EXECUTED: "A person approved a proposal and its actions ran",
     EventType.PING: "A test sent with POST /webhooks/{id}/ping",
 }

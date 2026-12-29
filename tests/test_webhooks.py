@@ -196,7 +196,7 @@ def test_the_event_types_are_listed(client):
         "subscribable": True,
     }
     assert events["ping"]["subscribable"] is False
-    assert len(events) == 11
+    assert len(events) == 13
 
 
 def test_paused_webhooks_can_be_listed_apart(client):
