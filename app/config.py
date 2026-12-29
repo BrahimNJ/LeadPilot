@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     # Host headers /mcp accepts, as a JSON list, e.g. ["leadpilot.example.com"]. Empty: only
     # localhost, which protects a local server from DNS rebinding. A server must list its own.
     mcp_allowed_hosts: list[str] = []
+    # Hours a proposal waits for a decision before it expires and can no longer be approved.
+    proposal_ttl_hours: int = 72
+    # Times a person may send a proposal back for another try.
+    proposal_max_revisions: int = 2
+    # The scan proposes actions for open deals with no contact for this many days.
+    proposal_scan_quiet_days: int = 10
     # Apply the database migrations at startup.
     run_migrations: bool = True
     # Fill an empty database with sample records at startup (public demo).
