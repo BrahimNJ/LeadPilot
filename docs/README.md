@@ -22,3 +22,4 @@
 5. [API keys, stored as a hash](adr/0005-api-keys.md)
 6. [A CRM memory: hybrid search, a read-only agent, cited answers](adr/0006-crm-memory.md)
 7. [LeadPilot as an MCP server](adr/0007-mcp-server.md)
+8. [Proposals: an agent that acts only after a person approves](adr/0008-agent-proposals.md)
