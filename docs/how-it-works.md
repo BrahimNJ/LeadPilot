@@ -22,6 +22,9 @@ flowchart LR
     memory --> agent[Agent loop]
     agent --> claude
     memory --> voyage[Voyage embeddings]
+    routers --> proposals[Proposals workflow]
+    proposals --> claude
+    proposals --> checkpoints[(Checkpointer)]
     routers --> outbox[(Webhook outbox)]
     dispatcher[Dispatcher] --> outbox
     dispatcher --> receivers[n8n and other receivers]
@@ -32,6 +35,8 @@ flowchart LR
 | `app/domain/` | Business rules | Nothing: plain Python |
 | `app/ai/` | The copilot and what the model reads | Domain, models |
 | `app/memory/` | Search, similar deals and the agent that answers questions | AI, models |
+| `app/actions/` | Proposals: the LangGraph workflow, its rules, proposers and checkpointer | Domain, AI, models |
+| `app/crm.py` | Writes shared by the API and approved proposals | Domain, models |
 | `app/mcp_server/` | The CRM as MCP tools, resources and prompts, over stdio or `/mcp` | Memory, models |
 | `app/webhooks/` | Events: queued, signed, delivered | Domain, models |
 | `app/routers/` | HTTP endpoints | Everything above |
@@ -249,6 +254,38 @@ sequenceDiagram
 - **The agent.** A loop on the Messages API, at most 8 model calls. Its four tools only read,
   check their input with Pydantic, and return passages as `search_result` blocks, which
   Claude cites natively. CRM text reaches the model inside those blocks, as data.
+
+## Proposals
+
+The agent prepares actions; a person approves them; then they run. The workflow is a
+LangGraph graph (`app/actions/graph.py`):
+
+```mermaid
+flowchart LR
+    start([POST /proposals, the scan, or MCP]) --> propose
+    propose[propose: Claude or offline rules] --> check[check: pipeline rules]
+    check -- nothing approvable --> done([no_action])
+    check --> review{{review: interrupt, wait for a person}}
+    review -- approve --> execute[execute: rules again, then the writes]
+    review -- revise + feedback --> propose
+    review -- reject --> rejected([rejected])
+    execute --> executed([executed])
+```
+
+- `review` calls `interrupt()`: the run stops and its state goes to the checkpointer under
+  the proposal's thread ID. `POST /proposals/{id}/approve` or `/reject` resumes it with
+  `Command(resume=decision)`, from any instance.
+- The state holds only JSON. The database session and the proposer travel in the run's
+  context (`Deps`), so a checkpoint never holds a connection or a client.
+- The checkpointer follows `DATABASE_URL` (`app/actions/checkpoints.py`): PostgreSQL's own
+  database, a `<file>.checkpoints` file beside a SQLite one, or memory.
+- `agent_proposals` is what the API lists: status, actions with the rules' verdicts,
+  results, feedback, expiry. `app/actions/service.py` keeps it in step with the graph, and
+  deletes a run's checkpoints once the proposal is decided.
+- Approved actions go through `app/crm.py`, the same writes the API makes, so they queue
+  the same webhook events (`task.created`, `deal.lost`...).
+- `app/actions/scan.py` finds open deals with no contact for a while, and starts a proposal
+  for each, unless one is already pending.
 
 ## The MCP server
 
