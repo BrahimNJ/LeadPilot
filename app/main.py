@@ -81,6 +81,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         with SessionLocal() as session:
             if seed_demo(session):
                 logging.getLogger("leadpilot").info("demo data added")
+    if get_settings().database_url.startswith("postgresql"):
+        # The checkpointer's first setup builds its indexes CONCURRENTLY, which waits for every
+        # open transaction: done now, before any request holds one.
+        proposals.get_proposals()
     async with AsyncExitStack() as stack:
         if (mcp := getattr(app.state, "mcp", None)) is not None:
             await stack.enter_async_context(mcp.run())
