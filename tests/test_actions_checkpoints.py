@@ -16,6 +16,9 @@ from tests.crm_records import kibo
 
 def pause_then_resume_elsewhere(url, session):
     crm = kibo(session)
+    # The PostgreSQL saver's first setup creates indexes CONCURRENTLY, which waits for every
+    # open transaction: this session's included.
+    session.commit()
     deps = Deps(session, OfflineProposer(), date(2026, 12, 29))
     config = {"configurable": {"thread_id": f"t-{os.getpid()}-{id(session)}"}}
 
